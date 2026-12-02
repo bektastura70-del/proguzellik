@@ -263,6 +263,18 @@ describe("Yapay zekâ sohbet motoru: yanıt, kampanya, randevu, personele devir"
     expect(appt.customer).toMatchObject({ phone: "05559998877", source: "INSTAGRAM" });
   });
 
+  it("numarası görünmeyen WhatsApp kişisi (BSUID): randevu için telefon istenir; yazdığı numara kayıtlı müşteriye aitse personele devredilir", async () => {
+    const tools = app.get(ChatTools);
+    const conv = await su.conversation.create({ data: { tenantId: A.tenant.id, connectionId: conn, channel: "WHATSAPP", externalUserId: "TR.1349120865530274" } });
+    const ctx = { tenantId: A.tenant.id, conversationId: conv.id, channel: "WHATSAPP" as const, externalUserId: "TR.1349120865530274", customerId: null };
+    const bos = (await tools.run(ctx, "bos_saatler", { hizmetId: s.service.id, tarih: tomorrow() })).data as { saatler: { baslangicIso: string; personelId: string }[] };
+    const slot = bos.saatler[3];
+    expect(await tools.run(ctx, "randevu_hazirla", { hizmetId: s.service.id, baslangic: slot.baslangicIso, personelId: slot.personelId, ad: "Zeynep", soyad: "Kullanıcı" })).toMatchObject({ ok: false, error: expect.stringContaining("cep telefonu") });
+    expect(await tools.run(ctx, "randevu_hazirla", { hizmetId: s.service.id, baslangic: slot.baslangicIso, personelId: slot.personelId, ad: "Zeynep", soyad: "Kullanıcı", telefon: "05551112233" })).toMatchObject({ ok: true });
+    await su.conversationMessage.create({ data: { tenantId: A.tenant.id, conversationId: conv.id, direction: "IN", author: "CUSTOMER", text: "Evet onaylıyorum" } });
+    expect(await tools.run(ctx, "randevu_onayla", {})).toMatchObject({ ok: false, handoff: expect.stringContaining("kayıtlı bir müşteriye ait") });
+  });
+
   it("araçlar yalnızca kendi işletmesinin verisini görür", async () => {
     const tools = app.get(ChatTools);
     const c = await convOf("905550000001");

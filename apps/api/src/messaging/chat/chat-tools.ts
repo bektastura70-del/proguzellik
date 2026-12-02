@@ -10,6 +10,7 @@ import { toZoned } from "../../common/time";
 import { appUrl, loadEnv } from "../../config/env";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { phoneCandidates } from "../inbox.service";
+import { isBsuid } from "../meta.gateway";
 import { fullAddress } from "../../directory/address";
 
 const MAX_DAYS_AHEAD = 60;
@@ -96,7 +97,7 @@ export const TOOL_DEFS = [
         personel: { type: "string", description: "İsteğe bağlı: müşterinin istediği ya da bos_saatler'de önerdiğin personelin adı" },
         ad: { type: "string" },
         soyad: { type: "string" },
-        telefon: { type: "string", description: "Yalnızca Instagram'da gerekli: 05xx xxx xx xx" },
+        telefon: { type: "string", description: "Instagram'da ve araç telefon isterse gerekli: 05xx xxx xx xx" },
       },
       required: ["hizmet", "tarih", "saat", "ad", "soyad"],
       additionalProperties: false,
@@ -152,6 +153,9 @@ const prepareInput = z
   .refine(withService, { message: "hizmet (ad) ya da hizmetId gerekli" })
   .refine((o) => !!o.baslangic || (!!o.tarih && !!o.saat), { message: "tarih ve saat gerekli" });
 const handoffInput = z.object({ neden: z.string().trim().min(2).max(300) });
+
+/** WhatsApp'ta numara Meta'dan doğrulanmış gelir; kullanıcı adı açmış kişide (BSUID) numara gelmez. */
+const waPhoneKnown = (c: { channel: string; externalUserId: string }) => c.channel === "WHATSAPP" && !isBsuid(c.externalUserId);
 
 /** Türkiye cep telefonu: 05xxxxxxxxx biçimine getirir; geçersizse null. */
 export function normalizeMobile(v: string) {
@@ -282,8 +286,8 @@ export class ChatTools {
   }
 
   private async prepare(c: ChatContext, b: z.infer<typeof prepareInput>) {
-    const phone = c.channel === "WHATSAPP" ? normalizeMobile(c.externalUserId) : b.telefon ? normalizeMobile(b.telefon) : null;
-    if (!phone) return { ok: false, error: c.channel === "INSTAGRAM" ? "Geçerli bir cep telefonu (05xx...) iste" : "Telefon numarası doğrulanamadı; personele devret" };
+    const phone = waPhoneKnown(c) ? normalizeMobile(c.externalUserId) : b.telefon ? normalizeMobile(b.telefon) : null;
+    if (!phone) return { ok: false, error: waPhoneKnown(c) ? "Telefon numarası doğrulanamadı; personele devret" : "Geçerli bir cep telefonu (05xx...) iste" };
     return this.tx(c, async (tx) => {
       const tz = (await tx.tenant.findUniqueOrThrow({ where: { id: c.tenantId }, select: { timezone: true, name: true } }));
       const svc = await this.resolveService(tx, b.hizmetId, b.hizmet);
@@ -332,8 +336,9 @@ export class ChatTools {
       if (customer?.anonymizedAt) customer = null;
       if (!customer) {
         const byPhone = await tx.customer.findFirst({ where: { phone: { in: phoneCandidates(p.phone) }, anonymizedAt: null } });
-        // Instagram'da numarayı müşteri yazar ve doğrulanmaz: var olan bir kayda otomatik bağlanmaz, personel doğrular.
-        if (byPhone && c.channel !== "WHATSAPP") {
+        // Instagram'da ve numarası görünmeyen WhatsApp kullanıcısında numarayı müşteri yazar ve doğrulanmaz:
+        // var olan bir kayda otomatik bağlanmaz, personel doğrular.
+        if (byPhone && !waPhoneKnown(c)) {
           return {
             ok: false,
             handoff: "Müşterinin yazdığı telefon numarası kayıtlı bir müşteriye ait; kimlik doğrulanmadan randevu oluşturulmadı",

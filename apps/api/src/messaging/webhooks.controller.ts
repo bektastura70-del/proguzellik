@@ -17,8 +17,9 @@ const STATUS_MAP = { sent: "SENT", delivered: "DELIVERED", read: "READ", failed:
 /* Meta webhook gövdeleri (yalnızca kullanılan alanlar). Biçimler Meta belgelerinden alındı; gerçek hesapla denenmedi. */
 type WaValue = {
   metadata?: { phone_number_id?: string };
-  contacts?: { wa_id?: string; profile?: { name?: string } }[];
-  messages?: { from: string; id: string; timestamp: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
+  contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+  // from (telefon) kullanıcı adı açmış ve numarası paylaşılmayan kişilerde gelmez; from_user_id (BSUID) 2026'dan beri gelir.
+  messages?: { from?: string; from_user_id?: string; id: string; timestamp: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
   statuses?: { id: string; status: string; errors?: { title?: string }[] }[];
 };
 type WaBody = { object?: string; entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[] };
@@ -39,9 +40,11 @@ export function parseWhatsApp(body: WaBody, phoneNumberId: string) {
       const v = ch.value;
       if (ch.field !== "messages" || !v || v.metadata?.phone_number_id !== phoneNumberId) continue;
       for (const m of v.messages ?? []) {
-        const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
+        const externalUserId = m.from || m.from_user_id;
+        if (!externalUserId || !m.id) continue;
+        const name = v.contacts?.find((c) => (!!m.from && c.wa_id === m.from) || (!!m.from_user_id && c.user_id === m.from_user_id))?.profile?.name ?? null;
         const text = m.type === "text" ? m.text?.body : m.type === "button" ? m.button?.text : m.type === "interactive" ? (m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title) : undefined;
-        messages.push({ externalUserId: m.from, name, providerMessageId: m.id, text: text ?? NON_TEXT(m.type), isText: !!text, at: new Date(Number(m.timestamp) * 1000 || Date.now()) });
+        messages.push({ externalUserId, userId: m.from && m.from_user_id ? m.from_user_id : undefined, name, providerMessageId: m.id, text: text ?? NON_TEXT(m.type), isText: !!text, at: new Date(Number(m.timestamp) * 1000 || Date.now()) });
       }
       for (const s of v.statuses ?? []) {
         const st = STATUS_MAP[s.status as keyof typeof STATUS_MAP];
@@ -159,15 +162,23 @@ export class MetaWebhooksController {
     await this.prisma.withTenant({ tenantId: c.tenantId, userId: "" }, (tx) => tx.channelConnection.update({ where: { id: c.id }, data: { lastWebhookAt: new Date() } }));
     const parsed = c.channel === "WHATSAPP" ? parseWhatsApp(body as WaBody, c.externalId) : parseInstagram(body as IgBody, c.externalId);
     let stored = 0;
+    // Bir mesajın hatası aynı gövdedeki diğerlerini engellemez; hata yine de döner ki Meta yeniden denesin (tekrarlar kimlikle elenir).
+    let failed: unknown;
     for (const m of parsed.messages) {
-      const r = await this.inbox.ingest(c, m);
-      if (!r) continue;
-      stored++;
-      if (m.isText && !r.optedOut) await this.sink.inbound(c, r.conversation.id, r.message.id);
+      try {
+        const r = await this.inbox.ingest(c, m);
+        if (!r) continue;
+        stored++;
+        if (m.isText && !r.optedOut) await this.sink.inbound(c, r.conversation.id, r.message.id);
+      } catch (e) {
+        this.logger.error(`Webhook ${c.channel}: mesaj kaydedilemedi: ${(e as Error).message.slice(0, 200)}`);
+        failed ??= e;
+      }
     }
     let updated = 0;
     for (const s of parsed.statuses) updated += await this.inbox.applyStatus(c.tenantId, s.id, s.status, s.error);
     if (stored || updated) this.logger.log(`Webhook ${c.channel}: ${stored} yeni mesaj, ${updated} durum`);
+    if (failed) throw failed;
     return { stored, updated };
   }
 

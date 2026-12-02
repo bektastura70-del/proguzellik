@@ -82,6 +82,14 @@ export interface MetaAppCreds {
 }
 
 /** Türkiye numaralarını E.164 (başında + olmadan) biçimine getirir: 0555… → 90555… */
+/**
+ * WhatsApp işletmeye özel kullanıcı kimliği (BSUID, 2026): kullanıcı adı açan ve numarasını göstermeyen kişilerde
+ * Meta telefon yerine "TR.1234…" (ülke kodu + nokta) biçiminde kimlik gönderir; yanıt "recipient" alanıyla bu kimliğe gider.
+ */
+export const isBsuid = (id: string) => /^[A-Z]{2}\.(ENT\.)?[0-9A-Za-z]+$/.test(id);
+/** Gönderim alanı: telefon için "to", BSUID için "recipient". */
+export const waRecipient = (id: string) => (isBsuid(id) ? { recipient: id } : { to: toE164(id) });
+
 export function toE164(phone: string) {
   const digits = phone.replace(/\D/g, "");
   if (digits.startsWith("90")) return digits;
@@ -306,7 +314,7 @@ export class LiveMetaGateway extends MetaGateway {
 
   sendWhatsAppTemplate(c: WaCreds, to: string, template: string, params: string[], language = "tr") {
     return this.sendWa(c, {
-      to: toE164(to),
+      ...waRecipient(to),
       type: "template",
       template: {
         name: template,
@@ -317,7 +325,7 @@ export class LiveMetaGateway extends MetaGateway {
   }
 
   sendWhatsAppText(c: WaCreds, to: string, text: string) {
-    return this.sendWa(c, { to: toE164(to), type: "text", text: { body: text.slice(0, 4096), preview_url: false } });
+    return this.sendWa(c, { ...waRecipient(to), type: "text", text: { body: text.slice(0, 4096), preview_url: false } });
   }
 
   async sendInstagramText(c: IgCreds, to: string, text: string) {

@@ -2,7 +2,8 @@ import { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { MockMetaGateway } from "../src/messaging/meta.gateway";
 import { parseInstagram, parseWhatsApp } from "../src/messaging/webhooks.controller";
-import { igText, signedPost, waText } from "./meta-helpers";
+import { isBsuid } from "../src/messaging/meta.gateway";
+import { igText, signedPost, waText, waTextBsuid } from "./meta-helpers";
 import { addMember, api, createApp, createTenantWithUser, futureAt, login, owner, resetDb, setupSalon } from "./helpers";
 
 async function waitFor<T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 10_000): Promise<T> {
@@ -185,6 +186,23 @@ describe("Gelen kutusu: Meta webhook'ları, personel yanıtı, 24 saat kuralı",
     expect(outbox.at(-1)).toMatchObject({ kind: "ig_text", from: IG_A, to: "IGSID123" });
   });
 
+  it("numarası görünmeyen (kullanıcı adlı) WhatsApp kişisi BSUID ile kaydedilir, yanıt recipient'a gider, numarası gelince aynı konuşma taşınır", async () => {
+    const BSUID = "TR.13491208655302741918";
+    const r = await signedPost(app, waA, waTextBsuid(PHONE_A, BSUID, "wamid.U1", "Merhaba, fiyat alabilir miyim?"), SECRET_A).expect(200);
+    expect(r.body).toMatchObject({ received: true, stored: 1 });
+    const conv = await su.conversation.findFirstOrThrow({ where: { tenantId: A.tenant.id, externalUserId: BSUID } });
+    expect(conv).toMatchObject({ channel: "WHATSAPP", displayName: "Zeynep Kullanıcı", customerId: null, mode: "AI" });
+    await a.post(`/conversations/${conv.id}/messages`).send({ text: "Merhaba, hemen yardımcı olalım." }).expect(201);
+    expect(outbox.at(-1)).toMatchObject({ kind: "wa_text", from: PHONE_A, to: BSUID });
+    // Sonraki mesajda numara da geliyor: yeni konuşma açılmaz, aynı konuşma telefona taşınır.
+    const phone = "905550000099";
+    await signedPost(app, waA, waTextBsuid(PHONE_A, BSUID, "wamid.U2", "Ben yine yazıyorum", phone), SECRET_A).expect(200);
+    const moved = await su.conversation.findUniqueOrThrow({ where: { id: conv.id } });
+    expect(moved).toMatchObject({ externalUserId: phone });
+    expect(await su.conversation.count({ where: { tenantId: A.tenant.id, externalUserId: BSUID } })).toBe(0);
+    expect(await su.conversationMessage.count({ where: { conversationId: conv.id, direction: "IN" } })).toBe(2);
+  });
+
   it("randevu şablonu gönderilince müşterinin konuşmasına eklenir", async () => {
     const appt = (await a.post("/appointments").send({ customerId: s.customer.id, staffId: s.staff.id, serviceId: s.service.id, startsAt: futureAt(6, "15:00") }).expect(201)).body;
     const n = await waitFor(() => su.notification.findFirstOrThrow({ where: { appointmentId: appt.id, template: "randevu_onay" } }), (x) => x.status === "SENT");
@@ -205,6 +223,23 @@ describe("Meta gövde ayrıştırıcıları", () => {
     (btn.entry[0].changes[0].value.messages[0] as Record<string, unknown>).button = { text: "Evet" };
     expect(parseWhatsApp(btn, "111").messages[0]).toMatchObject({ text: "Evet", isText: true });
     expect(parseWhatsApp({ object: "page" }, "111").messages).toHaveLength(0);
+  });
+
+  it("WhatsApp: numarasız (BSUID) mesaj alınır; kimliksiz mesaj atlanır, hata vermez", () => {
+    const r = parseWhatsApp(waTextBsuid("111", "TR.555", "wamid.b1", "Selam"), "111");
+    expect(r.messages[0]).toMatchObject({ externalUserId: "TR.555", userId: undefined, name: "Zeynep Kullanıcı", text: "Selam" });
+    const both = parseWhatsApp(waTextBsuid("111", "TR.555", "wamid.b2", "Selam", "905551112233"), "111");
+    expect(both.messages[0]).toMatchObject({ externalUserId: "905551112233", userId: "TR.555", name: "Zeynep Kullanıcı" });
+    const none = waTextBsuid("111", "TR.555", "wamid.b3", "Selam");
+    delete (none.entry[0].changes[0].value.messages[0] as Record<string, unknown>).from_user_id;
+    expect(parseWhatsApp(none, "111").messages).toHaveLength(0);
+  });
+
+  it("BSUID biçimi telefonla karışmaz", () => {
+    expect(isBsuid("TR.13491208655302741918")).toBe(true);
+    expect(isBsuid("US.ENT.11815799212886844830")).toBe(true);
+    expect(isBsuid("905551112233")).toBe(false);
+    expect(isBsuid("+90 555 111 22 33")).toBe(false);
   });
 
   it("Instagram: başka hesabın girdisi ve yankılar alınmaz", () => {
