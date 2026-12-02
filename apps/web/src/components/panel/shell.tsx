@@ -30,7 +30,7 @@ const NAV: Item[] = [
   { href: "/panel/stok", label: "Stok", icon: Boxes, feature: "STOCK" },
   { href: "/panel/raporlar", label: "Raporlar", icon: BarChart3, roles: ["OWNER", "MANAGER"], feature: "REPORTS" },
   { href: "/panel/mesajlar", label: "Mesajlar", icon: MessageCircle, roles: ["OWNER", "MANAGER", "RECEPTION"], feature: "WHATSAPP" },
-  { href: "/panel/kampanyalar", label: "Kampanyalar", icon: Megaphone, roles: ["OWNER", "MANAGER", "RECEPTION"] },
+  { href: "/panel/kampanyalar", label: "Kampanyalar", icon: Megaphone, roles: ["OWNER", "MANAGER", "RECEPTION"], feature: "AI_ASSISTANT" },
   { href: "/panel/kanallar", label: "WhatsApp & Instagram", icon: Link2, roles: ["OWNER", "MANAGER"], feature: "WHATSAPP" },
   { href: "/panel/bildirimler", label: "WhatsApp mesajları", icon: Bell, roles: ["OWNER", "MANAGER", "RECEPTION"], feature: "WHATSAPP" },
   { href: "/panel/asistan", label: "Asistan", icon: Sparkles, roles: ["OWNER", "MANAGER"], feature: "AI_ASSISTANT" },

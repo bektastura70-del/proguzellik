@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } fr
 import { z } from "zod";
 import { CurrentTenant, Roles, TenantInfo } from "../common/decorators";
 import { ZodPipe } from "../common/zod.pipe";
-import { CampaignsService } from "./campaigns.service";
+import { CampaignsService, marketingEnabled } from "./campaigns.service";
 
 const schema = z.object({
   title: z.string().trim().min(3).max(120),
@@ -25,6 +25,13 @@ export class CampaignsController {
   @Roles("OWNER", "MANAGER", "RECEPTION")
   list(@CurrentTenant() t: TenantInfo) {
     return this.campaigns.list(t);
+  }
+
+  /** Panelin duyuru sütununu/düğmesini göstermesi için: toplu ticari ileti bu sunucuda açık mı? */
+  @Get("settings")
+  @Roles("OWNER", "MANAGER", "RECEPTION")
+  settings() {
+    return { broadcastEnabled: marketingEnabled() };
   }
 
   @Post()
