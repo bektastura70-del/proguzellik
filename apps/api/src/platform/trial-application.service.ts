@@ -7,6 +7,7 @@ import { EmailService } from "../email/email.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { randomToken, sha256 } from "../security/crypto";
 import { DEFAULT_TRIAL_DAYS, TenantAdminService } from "./tenant-admin.service";
+import { cleanTrialSource } from "./trial-source";
 
 /** Doğrulama bağlantısının geçerlilik süresi (saat). */
 export const APPLICATION_VERIFY_HOURS = 48;
@@ -28,6 +29,8 @@ export interface TrialApplicationInput {
   marketingConsent?: boolean;
   /** Bal küpü: insan kullanıcı görmez; doluysa istek sessizce yok sayılır (denetim kaydı yalnız IP ile). */
   hp?: string;
+  /** Reklam/kaynak bilgisi (ham); cleanTrialSource ile temizlenir */
+  source?: unknown;
 }
 
 export interface ApproveInput {
@@ -44,7 +47,8 @@ export interface ApproveInput {
 /** Owner panelinde gösterilecek alanlar; doğrulama belirteci asla dışarı verilmez. */
 const publicSelect = {
   id: true, status: true, businessName: true, fullName: true, email: true, phone: true, city: true, staffCount: true, planCode: true, note: true,
-  marketingConsent: true, verifiedAt: true, decidedAt: true, decidedById: true, rejectReason: true, tenantId: true, createdAt: true,
+  marketingConsent: true, utmSource: true, utmMedium: true, utmCampaign: true, utmContent: true, fbclidPresent: true, referrerHost: true, landingPath: true,
+  verifiedAt: true, decidedAt: true, decidedById: true, rejectReason: true, tenantId: true, createdAt: true,
   tenant: { select: { id: true, name: true, slug: true, status: true } },
 } satisfies Prisma.TrialApplicationSelect;
 
@@ -100,7 +104,9 @@ export class TrialApplicationService {
       if (plan?.isActive && plan.isPublic) planCode = plan.code;
     }
     const token = randomToken();
+    const source = cleanTrialSource(input.source);
     const data = {
+      ...source,
       businessName: input.businessName.trim(), fullName: input.fullName.trim(), phone, planCode,
       city: input.city?.trim() || null, staffCount: input.staffCount ?? null, note: input.note?.trim() || null,
       kvkkNoticeVersion: KVKK_NOTICE_VERSION, termsVersion: TERMS_VERSION, marketingConsent: input.marketingConsent === true,
@@ -128,7 +134,7 @@ export class TrialApplicationService {
       else await this.db.trialApplication.deleteMany({ where: { id: row.id, tokenHash: data.tokenHash } });
       throw new ServiceUnavailableException({ message: "Doğrulama e-postası gönderilemedi. E-posta adresinizi kontrol edip tekrar deneyin.", code: sent.code });
     }
-    await this.audit.logPlatform({ action: "trial_application.submitted", entity: "TrialApplication", entityId: row.id, ip: meta.ip, metadata: { plan: planCode, marketingConsent: data.marketingConsent } });
+    await this.audit.logPlatform({ action: "trial_application.submitted", entity: "TrialApplication", entityId: row.id, ip: meta.ip, metadata: { plan: planCode, marketingConsent: data.marketingConsent, utmSource: source.utmSource, utmMedium: source.utmMedium, utmCampaign: source.utmCampaign, fbclid: source.fbclidPresent === true, referrerHost: source.referrerHost } });
     return accepted;
   }
 

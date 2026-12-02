@@ -22,6 +22,8 @@ const applicationSchema = z.object({
   termsAccepted: z.literal(true, { error: "Kullanım Koşulları'nı kabul edin" }),
   marketingConsent: z.boolean().optional(),
   hp: z.string().max(200).optional(),
+  /** Kaynak takibi (utm_*, fbclid varlığı, yönlendiren alan adı, ilk sayfa); serviste temizlenir, geçersizse boş kalır */
+  source: z.unknown().optional(),
 });
 const tokenSchema = z.object({ token: z.string().min(20).max(200) });
 const listSchema = z.object({

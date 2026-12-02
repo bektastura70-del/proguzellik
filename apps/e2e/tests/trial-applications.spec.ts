@@ -19,8 +19,11 @@ test.describe("Deneme başvurusu", () => {
     const salon = uniq("Başvuru Salon");
     const email = `${uniq("basvuru").replace(" ", "-")}@proguzellik.local`;
 
-    await page.goto("/ucretsiz-deneme");
+    // Reklam bağlantısıyla gelinir: kaynak (utm + fbclid varlığı) oturum deposuna yazılır, başvuruyla gider
+    await page.goto("/ucretsiz-deneme?utm_source=meta&utm_medium=paid_social&utm_campaign=e2e_reels&fbclid=E2ETEST");
     await expect(page.getByRole("heading", { name: "7 gün ücretsiz deneme başvurusu" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("pg_basvuru_kaynak"))).toContain('"utmSource":"meta"');
+    expect(await page.evaluate(() => document.cookie)).not.toContain("utm");
     await expect(page.getByTestId("registration-closed")).toHaveCount(0);
     await page.getByLabel("Salon adı").fill(salon);
     await page.getByLabel("Yetkili adı soyadı").fill("Başvuru Sahibi");
@@ -57,14 +60,17 @@ test.describe("Deneme başvurusu", () => {
     await expect(admin.getByTestId("pending-applications")).toBeVisible();
     const row = admin.getByTestId("application-row").filter({ hasText: salon });
     await expect(row).toContainText("Onay bekliyor");
+    await expect(row.getByTestId("application-source")).toHaveText("meta / paid_social");
     await shot(admin, "2-basvurular-sekmesi");
     await row.getByRole("button", { name: "İncele" }).click();
     const dlg = admin.getByRole("dialog");
     await expect(dlg.getByLabel("İşletme adı")).toHaveValue(salon);
     await expect(dlg.getByLabel("Sahip adı soyadı")).toHaveValue("Başvuru Sahibi");
     await expect(dlg.getByLabel("Sahip e-postası")).toHaveValue(email);
-    await expect(dlg.getByLabel("Deneme süresi (gün)")).toHaveValue("14");
+    await expect(dlg.getByLabel("Deneme süresi (gün)")).toHaveValue("7");
     await expect(dlg).toContainText("Öğleden sonra arayın");
+    await expect(dlg.getByTestId("application-source-detail")).toContainText("Kampanya: e2e_reels");
+    expect(sql(`SELECT "utmSource" || ':' || "fbclidPresent" || ':' || "landingPath" FROM "TrialApplication" WHERE email = '${email}'`)).toBe("meta:true:/ucretsiz-deneme");
     await shot(admin, "3-onay-penceresi");
     await dlg.getByRole("button", { name: "Onayla ve davet gönder" }).click();
     await expectToast(admin, /açıldı; sahibine davet e-postası gönderildi/);
