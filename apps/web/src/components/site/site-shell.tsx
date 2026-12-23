@@ -20,7 +20,7 @@ export function SiteHeader() {
   const path = usePathname();
   const active = (href: string) => path === href || path.startsWith(`${href}/`);
   return (
-    <header className="sticky top-0 z-30 border-b border-sand-200/70 bg-sand-50/90 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-sand-200/70 bg-sand-50/90 pt-[env(safe-area-inset-top)] backdrop-blur">
       <a href="#icerik" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">İçeriğe geç</a>
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:gap-4 sm:px-5">
         <Link href="/" aria-label="ProGüzellik ana sayfa"><Logo /></Link>

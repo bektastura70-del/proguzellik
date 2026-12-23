@@ -266,7 +266,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
 
   const sidebar = (
     <div className="flex h-full flex-col bg-brand-900 text-white">
-      <div className="flex items-center justify-between px-5 py-5">
+      <div className="flex items-center justify-between px-5 pb-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
         <Logo light />
         <button className="lg:hidden" onClick={() => setOpen(false)} aria-label="Menüyü kapat">
           <X className="size-5" />
@@ -308,14 +308,14 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {bookingBanner && !banner && (
-        <div role="alert" data-testid="bildirim-uyarisi" className="fixed left-1/2 top-3 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl bg-brand-700 px-4 py-2.5 text-sm text-white shadow-lg">
+        <div role="alert" data-testid="bildirim-uyarisi" className="fixed left-1/2 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl bg-brand-700 px-4 py-2.5 text-sm text-white shadow-lg">
           <span>Yeni bildirim: online randevu ya da müşteri iptali</span>
           <Link href="/panel/bildirim-merkezi" onClick={() => setBookingBanner(false)} className="rounded-lg bg-white/20 px-2.5 py-1 font-medium hover:bg-white/30">Gör</Link>
           <button type="button" aria-label="Kapat" onClick={() => setBookingBanner(false)} className="text-white/80 hover:text-white"><X className="size-4" /></button>
         </div>
       )}
       {banner && (
-        <div role="alert" data-testid="mesaj-uyarisi" className="fixed left-1/2 top-3 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl bg-rose-600 px-4 py-2.5 text-sm text-white shadow-lg">
+        <div role="alert" data-testid="mesaj-uyarisi" className="fixed left-1/2 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl bg-rose-600 px-4 py-2.5 text-sm text-white shadow-lg">
           <span>Bir konuşma personel yanıtı bekliyor</span>
           <Link href="/panel/mesajlar" onClick={() => setBanner(false)} className="rounded-lg bg-white/20 px-2.5 py-1 font-medium hover:bg-white/30">Mesajlar</Link>
           <button type="button" aria-label="Kapat" onClick={() => setBanner(false)} className="text-white/80 hover:text-white"><X className="size-4" /></button>
@@ -329,7 +329,7 @@ export function PanelShell({ children }: { children: React.ReactNode }) {
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw]">{sidebar}</aside>
         </div>
       )}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-sand-200 bg-sand-50/90 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-sand-200 bg-sand-50/90 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur lg:hidden">
         <button onClick={() => setOpen(true)} aria-label="Menüyü aç" className="rounded-lg p-1.5 hover:bg-sand-100">
           <Menu className="size-6" />
         </button>

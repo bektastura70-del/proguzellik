@@ -170,7 +170,7 @@ export function BookingClient({ params }: { params: Promise<{ slug: string }> })
 
   return (
     <div className="min-h-screen pb-16">
-      <header className="bg-brand-900 px-5 pb-10 pt-6 text-white">
+      <header className="bg-brand-900 px-5 pb-10 pt-[calc(1.5rem+env(safe-area-inset-top))] text-white">
         <div className="mx-auto max-w-3xl">
           <div className="flex items-center justify-between gap-3"><Logo light className="text-base" /><div className="flex flex-col items-end"><NativeHomeLink light salon={{ slug: data.salon.slug, name: data.salon.name }} /><NativeDirectoryLink light /></div></div>
           <h1 className="mt-6 font-display text-3xl font-semibold">{data.salon.name}</h1>

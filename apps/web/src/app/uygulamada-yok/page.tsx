@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Uygulamada kullanılamaz", robots: {
 /** Mağaza uygulamasında açılmayan sayfalar (satın alma, fiyatlar, deneme kaydı) için bilgi. Satın alma bağlantısı içermez. */
 export default function NotInAppPage() {
   return (
-    <div className="grid min-h-screen place-items-center px-4 py-10">
+    <div className="grid min-h-screen place-items-center px-4 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
       <div className="w-full max-w-sm text-center">
         <Logo />
         <h1 className="mt-8 font-display text-2xl font-semibold">Bu bölüm uygulamada yok</h1>

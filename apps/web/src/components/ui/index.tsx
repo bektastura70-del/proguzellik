@@ -100,7 +100,7 @@ export function Dialog({ open, onClose, title, children, wide }: { open: boolean
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cn("max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-2xl" : "sm:max-w-md")}
+        className={cn("max-h-[calc(92vh-env(safe-area-inset-top))] w-full overflow-y-auto pb-[env(safe-area-inset-bottom)] rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide ? "sm:max-w-2xl" : "sm:max-w-md")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 flex items-center justify-between border-b border-sand-100 bg-white px-5 py-4">

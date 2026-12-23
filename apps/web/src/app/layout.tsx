@@ -13,12 +13,12 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "ProGüzellik", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#4a2535", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#4a2535", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="tr">
-      <body className="min-h-screen font-sans antialiased">
+      <body className="min-h-screen pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-sans antialiased">
         <ToastProvider>{children}</ToastProvider>
         <PwaRegister />
       </body>

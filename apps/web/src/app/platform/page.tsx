@@ -88,7 +88,7 @@ export default function PlatformPage() {
         id="platform-menu"
         className={`${menuOpen ? "fixed inset-y-0 left-0 z-40 flex w-64 shadow-xl" : "hidden"} flex-col border-r border-sand-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-auto lg:shadow-none`}
       >
-        <div className="flex items-center gap-2 border-b border-sand-100 px-4 py-4">
+        <div className="flex items-center gap-2 border-b border-sand-100 px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
           <Logo />
         </div>
         <div className="px-4 pt-3"><Badge tone="brand">SaaS yönetimi</Badge></div>
@@ -122,7 +122,7 @@ export default function PlatformPage() {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-sand-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-8">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-sand-200 bg-white/90 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur sm:px-8">
           <button type="button" className="inline-flex size-9 items-center justify-center rounded-lg border border-sand-200 lg:hidden" aria-label="Menüyü aç" aria-controls="platform-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" aria-hidden />
           </button>
