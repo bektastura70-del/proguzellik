@@ -184,8 +184,18 @@ test.describe("SaaS sahibi paneli", () => {
     await p2.getByLabel("Parola", { exact: true }).fill("DavetParola2026");
     await p2.getByLabel("Parola (tekrar)").fill("DavetParola2026");
     await p2.getByRole("checkbox").check();
-    await p2.getByRole("button", { name: "Daveti kabul et" }).click();
+    // Panel geç açılırken düğme yeniden etkinleşmez; çift dokunuş ikinci kabul isteği göndermez
+    // (canlıda ikinci istek kullanılmış belirteçle "geçersiz" hatası gösteriyordu, hesap ise açılmıştı).
+    let accepts = 0;
+    p2.on("request", (r) => { if (r.url().includes("/api/auth/accept-invite")) accepts++; });
+    await p2.route(/\/panel/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+    await p2.getByRole("button", { name: "Daveti kabul et" }).dblclick();
+    await expect(p2.getByText("Hesabınız oluşturuldu, panel açılıyor…")).toBeVisible();
+    await expect(p2.getByRole("button", { name: "Panel açılıyor…" })).toBeDisabled();
     await expect(p2).toHaveURL(/\/panel/);
+    await p2.unroute(/\/panel/);
+    expect(accepts).toBe(1);
+    await expect(p2.getByText(/geçersiz veya süresi dolmuş/)).toHaveCount(0);
     await expect(p2.getByText(name).first()).toBeVisible();
     const me = await (await p2.request.get("/api/p/auth/me")).json();
     expect(me.memberships.map((m: { tenant: { name: string } }) => m.tenant.name)).toEqual([name]);
@@ -194,6 +204,7 @@ test.describe("SaaS sahibi paneli", () => {
     const p3 = await ctx3.newPage();
     await p3.goto(path);
     await expect(p3.getByText(/geçersiz veya süresi dolmuş/)).toBeVisible();
+    await expect(p3.getByRole("link", { name: "giriş yapın" })).toHaveAttribute("href", "/giris");
     await ctx3.close();
     await ctx.close();
 
