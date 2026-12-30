@@ -67,7 +67,7 @@ function Payment() {
       <div className="mt-4 space-y-1 rounded-xl border border-sand-200 bg-white p-4 text-sm" data-testid="purchase-summary">
         <p><b>{sum.businessName}</b> · {sum.fullName} · {sum.email}</p>
         <p>{sum.plan.name} paketi, en fazla {sum.plan.maxStaff} aktif personel · {sum.billingCycle === "YEARLY" ? "Yıllık" : "Aylık"} ödeme</p>
-        <p>Tutar: <b>{tl(sum.netAmount)}</b> + %{Number(sum.vatRate).toLocaleString("tr-TR")} KDV = <b>{tl(sum.grossAmount)}</b> / {per}</p>
+        <p>Tutar: <b>{tl(sum.grossAmount)}</b> / {per}, %{Number(sum.vatRate).toLocaleString("tr-TR")} KDV dahil</p>
         <p className="text-neutral-600">İlk ödeme bugün alınır ve hesabınız ödeme alındığı anda açılır. Abonelik her {per} aynı karttan otomatik yenilenir; panelinizdeki Abonelik sayfasından istediğiniz zaman iptal edebilirsiniz, erişiminiz dönem sonuna kadar sürer.</p>
       </div>
       {sum.paymentPending ? (

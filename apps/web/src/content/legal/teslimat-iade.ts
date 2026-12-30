@@ -18,7 +18,7 @@ Erişimin açıldığı ve aboneliğin durumu, kullanıcı panelindeki abonelik 
 
 ## 3. Ücretlendirme
 
-Paketler ve fiyatları [Fiyatlar](/fiyatlar) sayfasında yer alır. Fiyatlar KDV hariç gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
+Paketler ve fiyatları [Fiyatlar](/fiyatlar) sayfasında yer alır. Abonelik paketlerinin fiyatları KDV dahil gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
 
 Aylık abonelik ücretleri abonelik döneminin başlangıcında peşin ödenir. Faturalandırma, [Faturalandırma ve Ödeme Belgeleri Politikası](/faturalandirma-politikasi)'na tabidir.
 

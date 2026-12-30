@@ -14,7 +14,7 @@ export function PreInfoSummary(p: { planName: string; maxStaff: number; cycle: "
         <div><dt className="font-medium">Satıcı</dt><dd>{LEGAL_PROVIDER}, MERSİS {LEGAL_MERSIS}, {LEGAL_EMAIL}. Adres ve vergi bilgileri formun tam metnindeki künyededir.</dd></div>
         <div><dt className="font-medium">Alıcı</dt><dd>Bu sayfada beyan ettiğiniz fatura bilgileri.</dd></div>
         <div><dt className="font-medium">Hizmet</dt><dd>Pro Güzellik {p.planName} paketi (en fazla {p.maxStaff} aktif personel), salon yönetim yazılımının abonelik süresince kullanım hakkı.</dd></div>
-        <div><dt className="font-medium">Bedel</dt><dd>{tl(p.net)} + %{Number(p.vatRate).toLocaleString("tr-TR")} KDV = <b>{tl(p.gross)}</b> / {yearly ? "yıl" : "ay"}. Başka ücret yoktur.</dd></div>
+        <div><dt className="font-medium">Bedel</dt><dd><b>{tl(p.gross)}</b> / {yearly ? "yıl" : "ay"}, KDV dahil (KDV hariç {tl(p.net)}, %{Number(p.vatRate).toLocaleString("tr-TR")} KDV). Başka ücret yoktur.</dd></div>
         <div><dt className="font-medium">Ödeme ve yenileme</dt><dd>Kartla, iyzico aracılığıyla peşin. İptal edilmedikçe her {yearly ? "yıl" : "ay"} aynı karttan aynı tutarla otomatik yenilenir; ilk yenileme {renew.toLocaleDateString("tr-TR")}.</dd></div>
         <div><dt className="font-medium">İfa</dt><dd>Hizmet ödeme onaylanınca hemen kullanıma açılır.</dd></div>
         <div><dt className="font-medium">İptal ve iade</dt><dd>Panelden istediğiniz zaman iptal edebilirsiniz; erişim dönem sonuna kadar sürer. {yearly ? "Yıllık dönem başladıktan sonraki 14 gün içinde iptal ederseniz ödediğiniz bedelin tamamı iade edilir; sonrasında iade yapılmaz." : "Aylık aboneliklerde kullanılmayan günler için iade yapılmaz."}</dd></div>

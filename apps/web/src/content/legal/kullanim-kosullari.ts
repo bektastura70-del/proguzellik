@@ -26,7 +26,7 @@ Abonelik bedelleri, işletmenin seçtiği pakete göre belirlenir.
 Aksi açıkça belirtilmedikçe:
 
 - Aylık abonelik ücretleri abonelik döneminin başlangıcında peşin ödenir.
-- Fiyatlar KDV hariç gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
+- Abonelik paketlerinin fiyatları KDV dahil gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
 - Abonelik, kullanıcı tarafından iptal edilmediği sürece seçilen yenileme koşullarına göre devam edebilir.
 - Otomatik tahsilat ancak kullanıcı tarafından ayrıca yetkilendirilmiş ve ödeme altyapısı etkinleştirilmişse yapılır.
 - Ödeme gecikmesi durumunda işletmeye bildirim yapılır.

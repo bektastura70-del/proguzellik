@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { tl } from "@/lib/format";
+import { tl, withVat } from "@/lib/format";
 import { FEATURE_TR, type SiteInfo, type SitePlan } from "@/lib/site";
 
 const pct = (v: string) => `%${Number(v).toLocaleString("tr-TR")}`;
 
 /**
  * Paket kartları: ad, açıklama, sınırlar ve özellikler veritabanından gelir.
- * Tutar yalnız SaaS sahibinin onayladığı fiyat sürümünden gelir (KDV hariç); onaylı fiyatı olmayan pakette "Fiyat yakında" yazar.
+ * Tutar yalnız SaaS sahibinin onayladığı fiyat sürümünden gelir (KDV hariç saklanır, KDV dahil gösterilir); onaylı fiyatı olmayan pakette "Fiyat yakında" yazar.
  */
 export function PricingCards({ plans, purchase = false }: { plans: SitePlan[]; vat?: SiteInfo["vat"]; purchase?: boolean }) {
   if (!plans.length) return <p className="text-center text-sm text-neutral-500">Paket bilgisi şu an yüklenemedi. Lütfen daha sonra tekrar deneyin.</p>;
@@ -30,9 +30,9 @@ export function PricingCards({ plans, purchase = false }: { plans: SitePlan[]; v
             {p.maxMonthlyAppointments != null && <p className="text-sm text-neutral-500">Ayda en fazla {p.maxMonthlyAppointments.toLocaleString("tr-TR")} randevu</p>}
             {p.monthlyPrice != null && p.vatRate != null ? (
               <>
-                <p className="mt-4 text-3xl font-semibold">{tl(p.monthlyPrice)}<span className="text-base font-normal text-neutral-500"> / ay + KDV</span></p>
-                {Number(p.yearlyPrice) > 0 && <p className="text-sm text-neutral-500">Yıllık: {tl(p.yearlyPrice!)} + KDV</p>}
-                <p className="text-xs text-neutral-500">Fiyatlara KDV dahil değildir; {pct(p.vatRate)} KDV eklenir.</p>
+                <p className="mt-4 text-3xl font-semibold">{tl(withVat(p.monthlyPrice, p.vatRate))}<span className="text-base font-normal text-neutral-500"> / ay</span></p>
+                {Number(p.yearlyPrice) > 0 && <p className="text-sm text-neutral-500">Yıllık: {tl(withVat(p.yearlyPrice, p.vatRate))}</p>}
+                <p className="text-xs text-neutral-500">Fiyatlara {pct(p.vatRate)} KDV dahildir.</p>
               </>
             ) : (
               <p className="mt-4 text-lg font-medium text-neutral-500">Fiyat yakında</p>

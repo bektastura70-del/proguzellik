@@ -56,7 +56,7 @@ test.describe("Tanıtım sitesi", () => {
           await expect(card).toContainText("Fiyat yakında");
           await expect(card).not.toContainText("₺");
         } else {
-          await expect(card).toContainText(`%${Number(p.vatRate).toLocaleString("tr-TR")} KDV eklenir`);
+          await expect(card).toContainText(`%${Number(p.vatRate).toLocaleString("tr-TR")} KDV dahildir`);
         }
       }
       // Eski demo tutarları hiçbir koşulda görünmez
@@ -148,8 +148,10 @@ test.describe("Tanıtım sitesi", () => {
       await expect(imprint).toContainText("BEKTAŞ TURA REKLAM MEDYA VE BİLGİ TEKNOLOJİLERİ LİMİTED ŞİRKETİ");
       await expect(imprint).toContainText("info@proguzellik.com");
       await expect(imprint).toContainText(/Yürürlük Tarihi\s*04\.11\.2026/);
-      await expect(imprint).toContainText(/Son Güncelleme Tarihi\s*20\.11\.2026/);
-      await expect(imprint).toContainText(/Belge Sürümü\s*1\.1/);
+      // Fiyat cümlesi değişen iki belge 1.2 (KDV dahil fiyatlar, 30.12.2026)
+      const priceDoc = ["/kullanim-kosullari", "/faturalandirma-politikasi"].includes(path);
+      await expect(imprint).toContainText(priceDoc ? /Son Güncelleme Tarihi\s*30\.12\.2026/ : /Son Güncelleme Tarihi\s*20\.11\.2026/);
+      await expect(imprint).toContainText(priceDoc ? /Belge Sürümü\s*1\.2/ : /Belge Sürümü\s*1\.1/);
       if (site.company.address) await expect(imprint).toContainText("Şirket Adresi");
     }
     await page.goto("/kvkk");

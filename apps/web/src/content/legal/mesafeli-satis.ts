@@ -20,7 +20,7 @@ Paketlerin adı, kapsamı, kullanım sınırları ve fiyatları [Fiyatlar](/fiya
 
 Satın alınan paketin adı, abonelik dönemi (aylık veya yıllık), KDV ve toplam ödeme tutarı satın alma işlemi tamamlanmadan önce Alıcı'ya gösterilir.
 
-Fiyatlar, aksi açıkça belirtilmediği sürece KDV hariçtir.
+Abonelik paketlerinin fiyatları, aksi açıkça belirtilmediği sürece KDV dahildir.
 
 ## 4. Ödeme
 

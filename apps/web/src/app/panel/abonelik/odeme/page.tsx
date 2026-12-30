@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useSession } from "@/components/panel/session";
 import { Alert, Button, Card, CardBody, CardHeader, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
-import { tl } from "@/lib/format";
+import { tl, withVat } from "@/lib/format";
 import { IYZICO_DOCS_DATES } from "@/content/legal/meta";
 import { mountIyzicoForm } from "@/lib/iyzico-form";
 import { CONSENT_FIELDS, consentError, PreInfoSummary, PurchaseConsents } from "@/components/purchase-consents";
@@ -41,7 +41,7 @@ function PaymentInner() {
   const net = cycle === "YEARLY" ? plan.yearlyPrice : plan.monthlyPrice;
   if (net == null || !(Number(net) > 0)) return <Alert>Bu paket için bu ödeme dönemi yok.</Alert>;
   const vat = Number(plan.vatRate ?? 0);
-  const gross = (Number(net) * (1 + vat / 100)).toFixed(2);
+  const gross = withVat(net, vat);
   const per = cycle === "YEARLY" ? "yıl" : "ay";
 
   return (
@@ -52,7 +52,7 @@ function PaymentInner() {
           <CardHeader title="Özet" />
           <CardBody className="space-y-2 text-sm">
             <p>{plan.name} paketi, en fazla {plan.maxStaff} aktif personel</p>
-            <p>Tutar: <b>{tl(net)}</b> + %{vat.toLocaleString("tr-TR")} KDV = <b>{tl(gross)}</b> / {per}</p>
+            <p>Tutar: <b>{tl(gross)}</b> / {per}, %{vat.toLocaleString("tr-TR")} KDV dahil</p>
             <p>İlk ödeme bugün alınır ve ücretli dönem bugün başlar (deneme süreniz kalmışsa bugün sona erer).</p>
             <p>Abonelik her {per} aynı karttan otomatik yenilenir. İstediğiniz zaman Abonelik sayfasından iptal edebilirsiniz; erişiminiz dönem sonuna kadar sürer.</p>
             <p className="text-xs text-neutral-500">

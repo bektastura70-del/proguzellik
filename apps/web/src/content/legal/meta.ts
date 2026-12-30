@@ -13,5 +13,9 @@ export const LEGAL_MERSIS = "0162122755900001";
 export const LEGAL_EFFECTIVE_DATE = "04.11.2026";
 export const LEGAL_UPDATED_DATE = "20.11.2026";
 export const LEGAL_DOC_VERSION = "1.1";
-/** Mesafeli Satış Sözleşmesi, Teslimat ve İade Şartları ve Ön Bilgilendirme Formu künyesi (1.1: avukat onayı, 20.11.2026). */
-export const IYZICO_DOCS_DATES = { effective: "20.11.2026", updated: "20.11.2026", version: "1.1" };
+/** Mesafeli Satış Sözleşmesi, Teslimat ve İade Şartları ve Ön Bilgilendirme Formu künyesi (1.1: avukat onayı, 20.11.2026; 1.2: paket fiyatları KDV dahil, 30.12.2026). */
+export const IYZICO_DOCS_DATES = { effective: "20.11.2026", updated: "30.12.2026", version: "1.2" };
+/** AI Ek Paket Koşulları künyesi (metni değişmedi). */
+export const AI_TOPUP_TERMS_DATES = { effective: "20.11.2026", updated: "20.11.2026", version: "1.1" };
+/** Faturalandırma Politikası ve Kullanım Koşulları künyesi (1.2: paket fiyatları KDV dahil). */
+export const PRICE_TERMS_DATES = { effective: "04.11.2026", updated: "30.12.2026", version: "1.2" };

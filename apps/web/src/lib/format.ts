@@ -3,6 +3,12 @@ const TZ = "Europe/Istanbul";
 export const tl = (v: string | number | null | undefined) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 2 }).format(Number(v ?? 0));
 
+/** Kayıtlı paket fiyatları KDV hariçtir; ekranda KDV dahil tutar gösterilir (API'deki withVat ile aynı yuvarlama). */
+export const withVat = (net: string | number | null | undefined, rate: string | number | null | undefined) => {
+  const kurus = Math.round(Number(net ?? 0) * 100);
+  return ((kurus + Math.round((kurus * Math.round(Number(rate ?? 0) * 100)) / 10000)) / 100).toFixed(2);
+};
+
 export const dateTr = (d: string | Date, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone: TZ, ...opts }).format(new Date(d));
 

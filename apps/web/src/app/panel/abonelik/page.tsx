@@ -6,7 +6,7 @@ import { AiQuotaCard } from "@/components/panel/ai-quota-card";
 import { useSession } from "@/components/panel/session";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Dialog, Field, Input, PageHeader, Select, Spinner, Table, Td, statusTone, useToast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
-import { dateTr, STATUS_TR, tl } from "@/lib/format";
+import { dateTr, STATUS_TR, tl, withVat } from "@/lib/format";
 
 type Plan = { code: string; name: string; description: string | null; maxStaff: number; maxCustomers: number | null; maxMonthlyAppointments: number | null; monthlyPrice: string | null; yearlyPrice: string | null; vatRate: string | null; features: string[] };
 type Sub = {
@@ -48,7 +48,7 @@ function SubscriptionInner() {
               <p className="flex flex-wrap items-center gap-2"><Badge tone="blue">Yönetici tarafından tanımlandı</Badge>{s.subscription.isComplimentary && <Badge tone="green">Ücretsiz</Badge>}</p>
             )}
             {s.subscription?.priceAmount && (
-              <p>Abonelik fiyatınız: <b>{tl(s.subscription.priceAmount)}</b> / {s.subscription.billingCycle === "YEARLY" ? "yıl" : "ay"} + %{Number(s.subscription.vatRate).toLocaleString("tr-TR")} KDV <span className="text-xs text-neutral-500">(paket fiyatı değişse de dönem boyunca sabittir)</span></p>
+              <p>Abonelik fiyatınız: <b>{tl(withVat(s.subscription.priceAmount, s.subscription.vatRate))}</b> / {s.subscription.billingCycle === "YEARLY" ? "yıl" : "ay"}, KDV dahil <span className="text-xs text-neutral-500">(paket fiyatı değişse de dönem boyunca sabittir)</span></p>
             )}
             {s.subscription && <p>Dönem sonu: {dateTr(s.subscription.currentPeriodEnd)} {s.subscription.cancelAtPeriodEnd ? "(iptal edilecek)" : s.subscription.source === "MANUAL" ? "(otomatik yenilenmez)" : "(otomatik yenilenir)"}</p>}
             {s.savedMethod && <p className="text-xs text-neutral-500">Kayıtlı ödeme yöntemi: {s.savedMethod.label}</p>}
@@ -78,9 +78,9 @@ function SubscriptionInner() {
                 <div className="text-sm text-neutral-500">{p.maxStaff} personel</div>
                 {p.monthlyPrice != null ? (
                   <>
-                    <div className="mt-3 text-xl font-semibold">{tl(p.monthlyPrice)}<span className="text-sm font-normal text-neutral-500">/ay + KDV</span></div>
-                    {Number(p.yearlyPrice) > 0 && <div className="text-xs text-neutral-500">veya {tl(p.yearlyPrice!)}/yıl + KDV</div>}
-                    <div className="text-xs text-neutral-500">KDV oranı %{Number(p.vatRate).toLocaleString("tr-TR")}</div>
+                    <div className="mt-3 text-xl font-semibold">{tl(withVat(p.monthlyPrice, p.vatRate))}<span className="text-sm font-normal text-neutral-500">/ay</span></div>
+                    {Number(p.yearlyPrice) > 0 && <div className="text-xs text-neutral-500">veya {tl(withVat(p.yearlyPrice, p.vatRate))}/yıl</div>}
+                    <div className="text-xs text-neutral-500">%{Number(p.vatRate).toLocaleString("tr-TR")} KDV dahil</div>
                   </>
                 ) : (
                   <div className="mt-3 text-sm text-neutral-500">Fiyat yakında açıklanacak</div>
@@ -107,7 +107,7 @@ function SubscriptionInner() {
             window.location.assign(`/panel/abonelik/odeme?paket=${encodeURIComponent(buy.code)}&donem=${f.get("cycle") === "YEARLY" ? "YEARLY" : "MONTHLY"}`);
           }}>
             <Field label="Ödeme dönemi">
-              <Select name="cycle"><option value="MONTHLY">Aylık · {tl(buy.monthlyPrice!)} + KDV</option>{Number(buy.yearlyPrice) > 0 && <option value="YEARLY">Yıllık · {tl(buy.yearlyPrice!)} + KDV</option>}</Select>
+              <Select name="cycle"><option value="MONTHLY">Aylık · {tl(withVat(buy.monthlyPrice, buy.vatRate))} (KDV dahil)</option>{Number(buy.yearlyPrice) > 0 && <option value="YEARLY">Yıllık · {tl(withVat(buy.yearlyPrice, buy.vatRate))} (KDV dahil)</option>}</Select>
             </Field>
             <p className="text-xs text-neutral-500">Kart bilgileri bir sonraki adımda iyzico&apos;nun güvenli formunda girilir.</p>
             <Button className="w-full">Ödemeye geç</Button>
@@ -129,7 +129,7 @@ function SubscriptionInner() {
             <Alert tone="amber"><b>Test modu:</b> gerçek ödeme alınmaz. Gerçek sağlayıcı (iyzico, PayTR vb.) entegre edildiğinde kart bilgisi yalnızca sağlayıcının güvenli formunda girilir.</Alert>
             {err && <Alert>{err}</Alert>}
             <Field label="Ödeme dönemi">
-              <Select name="cycle"><option value="MONTHLY">Aylık · {tl(buy.monthlyPrice!)} + KDV</option>{Number(buy.yearlyPrice) > 0 && <option value="YEARLY">Yıllık · {tl(buy.yearlyPrice!)} + KDV</option>}</Select>
+              <Select name="cycle"><option value="MONTHLY">Aylık · {tl(withVat(buy.monthlyPrice, buy.vatRate))} (KDV dahil)</option>{Number(buy.yearlyPrice) > 0 && <option value="YEARLY">Yıllık · {tl(withVat(buy.yearlyPrice, buy.vatRate))} (KDV dahil)</option>}</Select>
             </Field>
             <Field label="Test ödeme belirteci" hint='"tok_fail" başarısız ödemeyi dener.'><Input name="token" defaultValue="tok_test" required /></Field>
             <Button className="w-full">Test ödemesiyle etkinleştir</Button>

@@ -18,7 +18,7 @@ Seçilen Pro Güzellik paketi; güzellik salonları için internet üzerinden su
 
 ## 4. Bedel
 
-Seçilen paketin aylık veya yıllık bedeli ile %20 KDV ve toplam tutar ödeme sayfasında gösterilir. Kargo, kurulum veya başka bir ek ücret yoktur.
+Seçilen paketin %20 KDV dahil aylık veya yıllık toplam bedeli ile KDV hariç tutarı ve KDV oranı ödeme sayfasında gösterilir. Kargo, kurulum veya başka bir ek ücret yoktur.
 
 ## 5. Ödeme ve Yenileme
 

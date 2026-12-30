@@ -113,7 +113,7 @@ test.describe("İşletme sahibi modülleri", () => {
     await expectToast(page, "Abonelik etkinleştirildi");
     // Tahsilat KDV dahil (1.000 + %20); abonelik fiyatı kilitlenir
     await expect(page.getByRole("row").filter({ hasText: "Ödendi" }).first()).toContainText("₺1.200,00");
-    await expect(page.getByText(/Abonelik fiyatınız: ₺1\.000,00/)).toBeVisible();
+    await expect(page.getByText(/Abonelik fiyatınız: ₺1\.200,00/)).toBeVisible();
     const sub = await apiGet<{ status: string }>(page, "/subscription");
     expect(sub.status).toBe("ACTIVE");
   });
@@ -284,11 +284,11 @@ test.describe("SaaS sahibi paneli", () => {
     await expect(row).toContainText("₺1.250,00");
     await expect(row).toContainText("%20 KDV");
 
-    // Sitede KDV hariç ve oranıyla görünür
+    // Sitede KDV dahil ve oranıyla görünür
     await sp.reload();
-    await expect(card).toContainText("₺1.250,00");
-    await expect(card).toContainText("Yıllık: ₺12.500,00 + KDV");
-    await expect(card).toContainText("Fiyatlara KDV dahil değildir; %20 KDV eklenir.");
+    await expect(card).toContainText("₺1.500,00");
+    await expect(card).toContainText("Yıllık: ₺15.000,00");
+    await expect(card).toContainText("Fiyatlara %20 KDV dahildir.");
 
     // Gizlenince sitede listelenmez
     await row.getByRole("button", { name: "Düzenle" }).click();
