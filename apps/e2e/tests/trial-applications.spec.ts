@@ -87,3 +87,44 @@ test.describe("Deneme başvurusu", () => {
     await ctx.close();
   });
 });
+
+test.describe("Deneme başvurusu: mağaza uygulaması", () => {
+  const app = (v: string) => `Mozilla/5.0 (iPhone) Mobile ProGuzellikApp/${v}`;
+
+  test("1.1.0 sürümünde sayfa kapalı kalır", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: app("1.1.0"), storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await page.goto("/ucretsiz-deneme");
+    await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    await ctx.close();
+  });
+
+  test("1.2.0 sürümünde başvuru açılır; paket, satış kanalı ve site bağlantısı görünmez; fiyat ve satın alma kapalı", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: app("1.2.0"), storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await page.goto("/ucretsiz-deneme");
+    await expect(page).toHaveURL(/\/ucretsiz-deneme$/);
+    await expect(page.getByTestId("demo-contact")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "ProGüzellik ana sayfa" })).toHaveCount(0);
+    await expect(page.getByLabel("İlgilendiğiniz paket (isteğe bağlı)")).toHaveCount(0);
+    if (closed) await expect(page.getByTestId("application-form")).toBeVisible();
+    for (const path of ["/fiyatlar", "/satin-al"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    }
+    await ctx.close();
+  });
+});
+
+test.describe("Abonelik: mağaza uygulaması", () => {
+  test("1.2.0'da abonelik sayfası açılır; web ödeme adımı uygulamada kapalı kalır", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone) Mobile ProGuzellikApp/1.2.0", storageState: authFile("owner") });
+    const page = await ctx.newPage();
+    await page.goto("/panel/abonelik");
+    await expect(page).toHaveURL(/\/panel\/abonelik$/);
+    await expect(page.getByText("Abonelik işlemleri şu anda uygulamada yapılamıyor.")).toBeVisible();
+    await page.goto("/panel/abonelik/odeme?paket=PROFESSIONAL");
+    await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    await ctx.close();
+  });
+});

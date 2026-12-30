@@ -2,6 +2,7 @@
 
 import { Alert, Card, CardBody, CardHeader } from "@/components/ui";
 import { useApi } from "@/lib/api";
+import { isNativeApp } from "@/lib/native-app";
 
 type AiQuota =
   | { available: false }
@@ -42,7 +43,7 @@ export function AiQuotaCard({ compact = false, buyLink = true }: { compact?: boo
         <p className="text-xs text-neutral-500">{renew}{d.hasExtra ? " Ek paketten kalan hakkınız ayrıca korunur." : ""}</p>
         {!d.enforced && <p className="text-xs text-neutral-500">Kullanım ölçümü deneme aşamasında; şu an yanıtlar kesilmez.</p>}
         {/* Tam sayfa geçiş: ödeme sayfası iyzico formu için kendi güvenlik başlıklarıyla yüklenir. */}
-        {buyLink && d.topup && <a className="inline-block text-sm font-medium text-brand-700 underline" href="/panel/abonelik/ai-paket">Ek paket al</a>}
+        {buyLink && d.topup && !isNativeApp() && <a className="inline-block text-sm font-medium text-brand-700 underline" href="/panel/abonelik/ai-paket">Ek paket al</a>}
       </CardBody>
     </Card>
   );

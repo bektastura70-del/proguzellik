@@ -1,6 +1,6 @@
 {
   "name": "proguzellik-mobile",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Pro Güzellik iOS ve Android uygulaması (Capacitor kabuğu)",
   "scripts": {
@@ -17,6 +17,7 @@
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
+    "@capgo/native-purchases": "^8.11.2",
     "jsqr": "^1.4.0"
   },
   "devDependencies": {

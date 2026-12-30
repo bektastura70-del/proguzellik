@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { API_URL } from "@/lib/server-api";
 import { getSiteInfo } from "@/lib/site";
 import { PolicyLinks } from "@/components/policy-links";
+import { NATIVE_UA } from "@/lib/native-ua";
 import { ApplicationForm } from "./application-form";
 import { RegisterForm, type PublicPlan } from "./register-form";
 
@@ -39,11 +41,13 @@ function whatsappNumber(phone: string | null) {
 
 export default async function TrialPage() {
   const { open, applications, plans } = await load();
+  // Mağaza uygulamasında tanıtım sitesine, pakete ve dış iletişim/satış kanallarına yönlendirme gösterilmez.
+  const native = NATIVE_UA.test((await headers()).get("user-agent") ?? "");
   const { company } = open && plans.length > 0 ? { company: null } : await getSiteInfo();
   return (
     <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="w-full max-w-lg">
-        <Link href="/" aria-label="ProGüzellik ana sayfa"><Logo /></Link>
+        {native ? <Logo /> : <Link href="/" aria-label="ProGüzellik ana sayfa"><Logo /></Link>}
         {open && plans.length > 0 ? (
           <>
             <h1 className="mt-8 font-display text-3xl font-semibold">7 gün ücretsiz deneyin</h1>
@@ -57,9 +61,9 @@ export default async function TrialPage() {
             <h1 className="mt-8 font-display text-3xl font-semibold">7 gün ücretsiz deneme başvurusu</h1>
             <p className="mb-6 mt-1 text-sm text-neutral-500" data-testid="application-intro">Kredi kartı gerekmez. Başvurunuzu inceleyip onayladığımızda hesabınızı oluşturmanız için size bir davet e-postası göndeririz.</p>
             <Suspense>
-              <ApplicationForm plans={plans} />
+              <ApplicationForm plans={native ? [] : plans} />
             </Suspense>
-            {company && <DemoContact company={company} title="Doğrudan ulaşmak isterseniz" />}
+            {company && !native && <DemoContact company={company} title="Doğrudan ulaşmak isterseniz" />}
           </>
         ) : (
           <>
@@ -67,7 +71,7 @@ export default async function TrialPage() {
             <p className="mt-2 text-sm text-neutral-500" data-testid="registration-closed">
               ProGüzellik şu anda kendi kendine kayıt almıyor. Salonunuz için demo veya erken erişim isterseniz bize ulaşın; hesabınızı biz açalım.
             </p>
-            {company && <DemoContact company={company} />}
+            {company && !native && <DemoContact company={company} />}
           </>
         )}
         <PolicyLinks className="mt-6 text-center" />

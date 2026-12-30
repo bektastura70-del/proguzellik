@@ -126,6 +126,20 @@ const schema = z.object({
   REVIEW_LOGIN_SLUG: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^[a-z0-9-]{2,60}$/).optional()),
   REVIEW_LOGIN_EMAIL: z.preprocess((v) => (v === "" ? undefined : v), z.string().trim().toLowerCase().email().optional()),
   REVIEW_LOGIN_CODE: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^\d{6}$/).optional()),
+  /**
+   * Mağaza (App Store / Google Play) abonelikleri. Varsayılan KAPALI. Ürün kimlikleri:
+   * <STORE_APP_ID>.<paket kodu küçük harf>.<monthly|yearly>
+   */
+  STORE_BILLING_ENABLED: z.enum(["0", "1"]).default("0"),
+  STORE_APP_ID: z.string().default("com.proguzellik.app"),
+  /** Mağaza test (sandbox) satın almasının paket açabileceği işletme kimlikleri (virgülle); ör. mağaza incelemesi için demo salon. */
+  STORE_SANDBOX_TENANTS: z.string().optional(),
+  STORE_APPLE_ISSUER_ID: z.string().optional(),
+  STORE_APPLE_KEY_ID: z.string().optional(),
+  STORE_APPLE_PRIVATE_KEY: z.string().optional(),
+  STORE_GOOGLE_CLIENT_EMAIL: z.string().optional(),
+  STORE_GOOGLE_PRIVATE_KEY: z.string().optional(),
+  STORE_GOOGLE_PUSH_TOKEN: z.string().min(24).optional().or(z.literal("")),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),

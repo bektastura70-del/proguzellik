@@ -10,6 +10,7 @@ import { StaffLimitPolicy } from "../staff/staff.service";
 import { approvedVersionsOf, cycleAmount, priceForNewSale, priceForRenewal, publicPlanView, withVat } from "./plan-pricing";
 import { PaymentProvider } from "./payment-provider";
 import { IYZICO, IyzicoBillingService } from "./iyzico/iyzico-billing.service";
+import { isStoreProvider, STORE_PROVIDERS, StoreBillingService } from "./store/store-billing.service";
 
 /** Deneme bitişine kaç gün kala hatırlatma gönderilir (büyükten küçüğe). */
 export const TRIAL_REMINDER_THRESHOLDS = [7, 3, 1] as const;
@@ -45,6 +46,7 @@ export class SubscriptionsService {
     private readonly audit: AuditService,
     private readonly email: EmailService,
     private readonly iyzico: IyzicoBillingService,
+    private readonly store: StoreBillingService,
   ) {}
 
   /**
@@ -134,6 +136,7 @@ export class SubscriptionsService {
       throw new ConflictException({ message: "Ödeme iyzico ödeme formuyla yapılır", code: "USE_IYZICO_CHECKOUT" });
     }
     const db = this.prisma.platform;
+    await this.assertNoStoreSubscription(t.tenantId);
     const user = await db.user.findUniqueOrThrow({ where: { id: t.userId } });
     if (!user.emailVerifiedAt) {
       throw new ForbiddenException({ message: "Ödeme yapmadan önce e-posta adresinizi doğrulayın", code: "EMAIL_NOT_VERIFIED" });
@@ -193,12 +196,18 @@ export class SubscriptionsService {
     });
   }
 
+  private async assertNoStoreSubscription(tenantId: string) {
+    const s = await this.prisma.platform.subscription.findFirst({ where: { tenantId, status: "ACTIVE", provider: { in: STORE_PROVIDERS } } });
+    if (s) throw new ConflictException({ message: "Aboneliğiniz mağaza üzerinden yürüyor; değişikliği App Store veya Google Play'den yapın.", code: "STORE_SUBSCRIPTION" });
+  }
+
   async cancel(t: TenantInfo) {
     const db = this.prisma.platform;
     const sub = await db.subscription.findFirst({ where: { tenantId: t.tenantId, status: "ACTIVE" } });
     if (!sub) throw new NotFoundException("Aktif abonelik yok");
     // Manuel abonelik SaaS sahibince yönetilir; iptali de onun defterinden yapılır.
     if (sub.source === "MANUAL") throw new ConflictException("Bu abonelik yönetici tarafından tanımlandı; iptal için bizimle iletişime geçin");
+    if (isStoreProvider(sub.provider)) throw new ConflictException("Bu abonelik mağaza üzerinden alındı; iptali App Store veya Google Play aboneliklerinizden yapın");
     // iyzico: sonraki otomatik çekimler iyzico'da durdurulur; erişim dönem sonuna kadar sürer.
     if (sub.provider === IYZICO) await this.iyzico.cancelAtProvider(sub);
     await this.audit.logPlatform({ tenantId: t.tenantId, actorId: t.userId, action: "subscription.cancel_requested" });
@@ -271,6 +280,13 @@ export class SubscriptionsService {
     const due = await db.subscription.findMany({ where: { status: "ACTIVE", currentPeriodEnd: { lte: now } }, include: { plan: true, tenant: true } });
     for (const s of due) {
       await guard(`renewal ${s.id}`, async () => {
+        // Mağaza tahsilatı mağaza yapar: burada çekim denenmez, yalnız mağazadaki durum okunur.
+        if (isStoreProvider(s.provider)) {
+          const res = await this.store.sync(s);
+          if (res?.entitled) r.renewed++;
+          else if (res?.status === "PAST_DUE") r.renewalFailed++;
+          return;
+        }
         if (s.cancelAtPeriodEnd) {
           const u = await db.subscription.updateMany({ where: { id: s.id, status: "ACTIVE" }, data: { status: "CANCELLED" } });
           if (u.count === 0) return;
@@ -301,6 +317,13 @@ export class SubscriptionsService {
       await guard(`iyzico-sync ${s.id}`, async () => {
         const res = await this.iyzico.syncSubscription(s, now);
         if (res.startsWith("yenilendi")) r.renewed++;
+      });
+    }
+
+    const storePastDue = await db.subscription.findMany({ where: { status: "PAST_DUE", provider: { in: STORE_PROVIDERS } } });
+    for (const s of storePastDue) {
+      await guard(`store-sync ${s.id}`, async () => {
+        if ((await this.store.sync(s))?.entitled) r.renewed++;
       });
     }
 

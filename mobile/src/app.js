@@ -259,6 +259,7 @@ function init() {
     write(KEY_LAST, "/giris");
     go("/giris");
   });
+  $("trial").addEventListener("click", () => go("/ucretsiz-deneme"));
   $("reminders").addEventListener("click", async () => {
     try {
       const p = await Cap.nativePromise("LocalNotifications", "requestPermissions", {});

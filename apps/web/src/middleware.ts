@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { NATIVE_UA, supportsInAppSignup } from "@/lib/native-ua";
 
-/** Mağaza uygulaması (iOS/Android) tarayıcı kimliğine bu eki ekler. */
-const NATIVE_UA = /ProGuzellikApp\/\d/;
 
 /**
  * Uygulama içinde açılmayan sayfalar: satın alma, fiyatlar, deneme kaydı ve tanıtım sitesi.
@@ -12,7 +11,10 @@ const NATIVE_BLOCKED = [/^\/$/, /^\/satin-al(\/|$)/, /^\/fiyatlar$/, /^\/ucretsi
 
 export function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  if (NATIVE_UA.test(req.headers.get("user-agent") ?? "") && NATIVE_BLOCKED.some((re) => re.test(path))) {
+  const ua = req.headers.get("user-agent") ?? "";
+  // Yalnız bu iki sayfa: web ödeme adımları (/panel/abonelik/odeme vb.) uygulamada kapalı kalır.
+  const allowed = (path === "/ucretsiz-deneme" || path === "/panel/abonelik") && supportsInAppSignup(ua);
+  if (!allowed && NATIVE_UA.test(ua) && NATIVE_BLOCKED.some((re) => re.test(path))) {
     if (path.startsWith("/api/")) return NextResponse.json({ message: "Bu işlem uygulamada yapılamaz" }, { status: 403 });
     return NextResponse.redirect(new URL(path === "/" ? "/giris" : "/uygulamada-yok", req.url));
   }

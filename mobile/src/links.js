@@ -10,6 +10,7 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 const ALLOWED_PATHS = [
   /^\/r\/[a-z0-9-]+(?:\/[A-Za-z0-9._~%-]*)*$/, // salon sayfası ve alt sayfaları (iptal, hatırlatma kapatma...)
   /^\/giris$/,
+  /^\/ucretsiz-deneme(?:\/(?:dogrula|basvuru-dogrula))?$/, // işletme deneme başvurusu
   /^\/panel(?:\/[A-Za-z0-9._~%-]*)*$/,
   /^\/platform(?:\/[A-Za-z0-9._~%-]*)*$/,
   /^\/(davet|sifremi-unuttum|parola-sifirla|parola-degistir|eposta-dogrula|guvenlik)$/,

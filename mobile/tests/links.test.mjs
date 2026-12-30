@@ -82,3 +82,9 @@ test("siteden gelen salon adı/logo temizlenir", () => {
   assert.equal(cleanSalonMeta("a", "", null).name, null);
   assert.equal(cleanSalonMeta("a", "x".repeat(200), null).name.length, 80);
 });
+
+test("işletme deneme başvurusu uygulamada açılır; fiyat ve satın alma yolları açılmaz", () => {
+  assert.equal(isAllowedPath("/ucretsiz-deneme"), true);
+  assert.equal(isAllowedPath("/ucretsiz-deneme/basvuru-dogrula?token=x"), true);
+  for (const p of ["/fiyatlar", "/satin-al", "/ucretsiz-deneme/baska"]) assert.equal(isAllowedPath(p), false);
+});

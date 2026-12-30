@@ -1,8 +1,10 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AiQuotaCard } from "@/components/panel/ai-quota-card";
+import { StoreSubscription } from "@/components/panel/store-subscription";
+import { isNativeApp } from "@/lib/native-app";
 import { useSession } from "@/components/panel/session";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Dialog, Field, Input, PageHeader, Select, Spinner, Table, Td, statusTone, useToast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
@@ -12,7 +14,7 @@ type Plan = { code: string; name: string; description: string | null; maxStaff: 
 type Sub = {
   status: string; trialDaysLeft: number | null; plan: Plan; usage: { activeStaff: number; maxStaff: number };
   graceEndsAt: string | null; limitExceeded: boolean; savedMethod: { label: string | null } | null;
-  subscription: { billingCycle: string; currentPeriodEnd: string; cancelAtPeriodEnd: boolean; status: string; source: "PROVIDER" | "MANUAL"; isComplimentary: boolean; priceAmount: string | null; vatRate: string | null } | null;
+  subscription: { billingCycle: string; currentPeriodEnd: string; cancelAtPeriodEnd: boolean; status: string; provider: string; source: "PROVIDER" | "MANUAL"; isComplimentary: boolean; priceAmount: string | null; vatRate: string | null } | null;
   payments: { id: string; amount: string; status: string; description: string; createdAt: string; provider: string }[];
   onlinePayment: boolean;
   checkoutKind?: "iyzico" | "token";
@@ -58,7 +60,8 @@ function SubscriptionInner() {
               <div className="mb-1 flex justify-between"><span>Aktif personel</span><span>{s.usage.activeStaff}/{s.usage.maxStaff}</span></div>
               <div className="h-2 rounded-full bg-sand-100"><div className="h-2 rounded-full bg-brand-500" style={{ width: `${Math.min(100, (s.usage.activeStaff / s.usage.maxStaff) * 100)}%` }} /></div>
             </div>
-            {s.subscription?.status === "ACTIVE" && s.subscription.source === "PROVIDER" && !s.subscription.cancelAtPeriodEnd && can("OWNER") && (
+            {s.subscription && /^(apple|google)/.test(s.subscription.provider) && <p className="text-xs text-neutral-500">Aboneliğiniz {s.subscription.provider.startsWith("apple") ? "App Store" : "Google Play"} üzerinden yürüyor; değişiklik ve iptal oradan yapılır.</p>}
+            {s.subscription?.status === "ACTIVE" && s.subscription.source === "PROVIDER" && !/^(apple|google)/.test(s.subscription.provider) && !s.subscription.cancelAtPeriodEnd && can("OWNER") && (
               <Button variant="ghost" size="sm" className="mt-2 px-0 text-red-600" onClick={async () => {
                 if (!confirm("Abonelik dönem sonunda sona erecek. Onaylıyor musunuz?")) return;
                 try { await api("/subscription/cancel", { method: "POST" }); toast("Abonelik dönem sonunda sona erecek"); sub.reload(); } catch (e) { toast((e as Error).message, "red"); }
@@ -84,7 +87,7 @@ function SubscriptionInner() {
                 ) : (
                   <div className="mt-3 text-sm text-neutral-500">Fiyat yakında açıklanacak</div>
                 )}
-                {can("OWNER") && s.onlinePayment && p.monthlyPrice != null && !(s.checkoutKind === "iyzico" && s.subscription?.status === "ACTIVE") && <Button className="mt-4 w-full" size="sm" variant={p.code === s.plan.code ? "outline" : "default"} onClick={() => setBuy(p)}>{p.code === s.plan.code && s.status === "ACTIVE" ? "Yenile" : "Seç"}</Button>}
+                {can("OWNER") && s.onlinePayment && p.monthlyPrice != null && !(s.subscription?.status === "ACTIVE" && (s.checkoutKind === "iyzico" || /^(apple|google)/.test(s.subscription.provider))) && <Button className="mt-4 w-full" size="sm" variant={p.code === s.plan.code ? "outline" : "default"} onClick={() => setBuy(p)}>{p.code === s.plan.code && s.status === "ACTIVE" ? "Yenile" : "Seç"}</Button>}
               </CardBody>
             </Card>
           ))}
@@ -140,6 +143,11 @@ function SubscriptionInner() {
 }
 
 export default function SubscriptionPage() {
+  // Mağaza uygulamasında web ödeme ekranı hiç çizilmez.
+  const [native, setNative] = useState<boolean | null>(null);
+  useEffect(() => setNative(isNativeApp()), []);
+  if (native === null) return <Spinner />;
+  if (native) return <StoreSubscription />;
   return (
     <Suspense fallback={<Spinner />}>
       <SubscriptionInner />
