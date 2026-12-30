@@ -1125,6 +1125,16 @@ model TrialApplication {
   tenant            Tenant?                @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   ip                String?
   userAgent         String?
+  /// Kaynak takibi (reklam ölçümü): yalnızca bağlantı parametreleri, kişisel veri değil. fbclid değeri saklanmaz, yalnız varlığı.
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmContent        String?
+  fbclidPresent     Boolean?
+  /// Yalnızca alan adı (ör. l.instagram.com); yol ve parametreler saklanmaz
+  referrerHost      String?
+  /// Sitede ilk açılan sayfa (parametresiz yol, ör. /ucretsiz-deneme)
+  landingPath       String?
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
 

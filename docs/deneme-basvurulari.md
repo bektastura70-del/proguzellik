@@ -95,3 +95,19 @@ Owner paneli bayraktan bağımsızdır: mevcut başvurular bayrak kapatılsa da 
 - Ret e-postası yok: istenirse metni onaylanınca şablon eklenir.
 - Onaylanan başvurular (telefon, not, IP) işletmeye bağlı olarak süresiz saklanıyor; bunlar için bir saklama süresi
   kararı verilmeli.
+
+## Kaynak takibi (reklam ölçümü)
+
+- `/ucretsiz-deneme` açılınca tarayıcı, adresteki `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` değerlerini, `fbclid`
+  parametresinin yalnızca **varlığını** (değeri saklanmaz), `document.referrer`'ın yalnızca **alan adını** (proguzellik.com hariç) ve
+  ilk açılan yolu `sessionStorage` (`pg_basvuru_kaynak`) içine yazar. Çerez kullanılmaz; sekme kapanınca silinir. Yeni bir
+  kampanya işareti gelmedikçe oturumdaki ilk kayıt korunur.
+- Form gönderiminde `source` nesnesi olarak API'ye gider. API (`src/platform/trial-source.ts`) değerleri temizler: en fazla 100
+  karakter, denetim karakterleri atılır, `@` içeren değerler saklanmaz, alan adı/yol biçimi geçersizse boş kalır. Geçersiz kaynak
+  başvuruyu **reddettirmez**.
+- `TrialApplication` kolonları: `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `fbclidPresent`, `referrerHost`, `landingPath`
+  (migration `20261202120000_trial_application_source`, yalnızca boş bırakılabilir kolon ekler). `trial_application.submitted`
+  denetim kaydına da utm kaynağı/ortamı/kampanyası, fbclid varlığı ve yönlendiren alan adı yazılır; reddedilen başvurular silinse de
+  sayım denetim kaydından yapılabilir.
+- SaaS paneli → Başvurular: tarih altında kaynak rozeti (Meta kaynakları vurgulu); ayrıntıda kampanya, içerik, yönlendiren ve ilk sayfa.
+- Reklam bağlantısı örneği: `https://proguzellik.com/ucretsiz-deneme?utm_source=meta&utm_medium=paid_social&utm_campaign=<kampanya>&utm_content=<reklam>`
