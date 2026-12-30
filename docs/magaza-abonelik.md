@@ -11,7 +11,7 @@ Gerçek mağaza satın alması (App Store / Google Play test hesabıyla) henüz 
 
 ## Yayın sırası (değiştirmeyin)
 Uygulama canlı siteyi yükler; 1.2.0'ın deneme ve abonelik sayfalarını sunucu açar.
-1. Sunucuyu yayınlayın (deneme başvuruları açık). `docker-compose.yml` değişti: "compose değişikliği yok" diyen betik kalıbı kullanılamaz.
+1. Sunucuyu yayınlayın (deneme başvuruları açık). `docker-compose.yml` değişti ve bir migration var (`20261202120000_trial_application_source`, henüz canlıda değilse): "migration ve compose değişikliği yok" diyen betik kalıbı kullanılamaz.
 2. Mağaza ürünlerini ve anahtarları tanımlayın, `STORE_BILLING_ENABLED=1` yapın, demo salonu `STORE_SANDBOX_TENANTS`'a ekleyin.
 3. 1.2.0'ı incelemeye gönderin. Reklamları ancak iki mağazada yayına girince başlatın.
 
