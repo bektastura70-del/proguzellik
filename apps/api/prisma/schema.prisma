@@ -40,6 +40,8 @@ model Tenant {
   phone                   String?
   email                   String?
   address                 String?
+  /// Mahalle adı (rehber kartında resmî listeden seçilir: SalonListing.neighborhoodSlug); açık adres + mahalle + ilçe/il tam adres olur
+  neighborhood            String?
   timezone                String        @default("Europe/Istanbul")
   /// Süreli paket bitimine kaç gün kala müşteriye hatırlatma planlanır (WhatsApp)
   packageReminderDays     Int           @default(7)
@@ -49,6 +51,8 @@ model Tenant {
   lowStockEmailEnabled    Boolean       @default(true)
   /// SaaS sahibi bu işletmede yenilenme hatırlatmasına izin verdi mi (pilot). İşletme kendi ayarını yalnızca izin varsa açabilir.
   renewalRemindersAllowed Boolean       @default(false)
+  /// Başlangıç sihirbazı gizlendi (adımlar mevcut verilerden hesaplanır)
+  onboardingDismissedAt   DateTime?
   suspendedAt             DateTime?
   suspendedReason         String?
   suspendedFromStatus     TenantStatus?
@@ -68,9 +72,14 @@ model Tenant {
   ledgerEntries     PlatformLedgerEntry[]
   invoices          PlatformInvoice[]
   pwaSettings       TenantPwaSettings?
+  salonListing      SalonListing?
   assets            TenantAsset[]
   identities        CustomerIdentity[]
   trialApplications TrialApplication[]
+  aiWallet          AiWallet?
+  aiLedger          AiCreditLedger[]
+  aiUsage           AiUsageEvent[]
+  aiPurchases       AiCreditPurchase[]
 }
 
 model User {
@@ -584,6 +593,8 @@ model Plan {
   /// false = gizli: tanıtım sitesinde ve kayıtta görünmez, yalnız SaaS sahibi atayabilir
   isPublic               Boolean  @default(true)
   sortOrder              Int      @default(0)
+  /// Her ay yenilenen yapay zekâ kullanım hakkı (iç değer, kuruş). 0 = yok. Salona yalnız yüzde olarak gösterilir.
+  aiMonthlyCreditKurus   Int      @default(0)
 
   tenants       Tenant[]
   subscriptions Subscription[]
@@ -1114,6 +1125,16 @@ model TrialApplication {
   tenant            Tenant?                @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   ip                String?
   userAgent         String?
+  /// Kaynak takibi (reklam ölçümü): yalnızca bağlantı parametreleri, kişisel veri değil. fbclid değeri saklanmaz, yalnız varlığı.
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmContent        String?
+  fbclidPresent     Boolean?
+  /// Yalnızca alan adı (ör. l.instagram.com); yol ve parametreler saklanmaz
+  referrerHost      String?
+  /// Sitede ilk açılan sayfa (parametresiz yol, ör. /ucretsiz-deneme)
+  landingPath       String?
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
 
@@ -1196,6 +1217,12 @@ model ChannelConnection {
   /// Müşteri mesajlarının yapay zekâ sağlayıcısına (yurt dışı) aktarımı için işletme onayı
   aiDataConsentAt   DateTime?
   aiDataConsentBy   String?       @db.Uuid
+  /// Onayın verildiği yapay zekâ sağlayıcısı ("anthropic" | "openai"). Sağlayıcı değişince onay geçersiz sayılır.
+  aiDataConsentProvider String?
+  /// ProGüzellik Meta uygulaması üzerinden (Embedded Signup) bağlandı: uygulama sırrı ve webhook adresi ortak
+  managed           Boolean       @default(false)
+  /// Numaranın iki adımlı doğrulama PIN'i (Cloud API kaydı), şifreli
+  pinEnc            String?
   createdById       String?       @db.Uuid
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -1634,4 +1661,202 @@ model ProductSaleReturnLine {
   saleItem ProductSaleItem   @relation(fields: [tenantId, saleItemId], references: [tenantId, id], onDelete: Restrict)
 
   @@index([tenantId, saleItemId])
+}
+
+/// Mobil uygulamadaki salon rehberi (il > ilçe > salon). İşletme sahibi açıkça açmadıkça listelenmez (varsayılan kapalı).
+/// Ad ve logo listelemenin kendisidir; adres ve telefon ayrı izinle görünür. Konum (koordinat) tutulmaz.
+model SalonListing {
+  tenantId      String    @id @db.Uuid
+  enabled       Boolean   @default(false)
+  /// İçişleri Bakanlığı il kodu (plaka) ve ilçe kodu (src/directory/tr-admin-units.ts)
+  provinceCode  Int?
+  districtCode  Int?
+  /// Resmî listedeki mahalle kodu (src/directory/tr-neighborhoods.ts, ilçe içinde benzersiz)
+  neighborhoodSlug String?
+  showAddress   Boolean   @default(false)
+  showPhone     Boolean   @default(false)
+  /// "Yol tarifi al" bağlantısı (adres harita uygulamasında açılır; yalnızca adres de gösteriliyorsa)
+  showDirections Boolean  @default(false)
+  enabledById   String?   @db.Uuid
+  enabledAt     DateTime?
+  /// SaaS sahibi listeden çıkardıysa işletme yeniden açamaz (bu iki alanı yalnızca platform rolü yazar)
+  blockedAt     DateTime?
+  blockedReason String?
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, provinceCode, districtCode])
+}
+
+// ---------------------------------------------------------------------
+// Yapay zekâ kullanım hakkı (kota). Değerler iç birimdir (kuruş); salona yalnız yüzde gösterilir.
+// Yazma yalnız platform rolüyle; işletme rolüne yetki verilmez.
+// ---------------------------------------------------------------------
+
+/// Tek satırlık ayar: kur, kur tamponu, kâr çarpanı, ek paketin değer oranı. SaaS sahibi panelinden değiştirilir.
+model AiBillingSettings {
+  id           Int      @id @default(1)
+  /// USD/TRY kuru (SaaS sahibi girer)
+  usdTry       Decimal  @db.Decimal(12, 4)
+  /// Kur artışına karşı pay (1.10 = %10)
+  fxBuffer     Decimal  @default(1.10) @db.Decimal(6, 3)
+  /// Düşülen değer = gerçek maliyet × kur × tampon × çarpan
+  markup       Decimal  @default(3) @db.Decimal(6, 3)
+  /// Ek pakette KDV hariç tutarın cüzdana yüklenen oranı (0.5 = yarısı)
+  creditRatio  Decimal  @default(0.5) @db.Decimal(6, 3)
+  /// Deneme (TRIAL) süresindeki Akıllı salonun dönem hakkı (kuruş)
+  trialCreditKurus Int  @default(2500)
+  /// Salon başına günlük gerçek maliyet tavanı (USD)
+  tenantDailyMaxUsd Decimal @default(2) @db.Decimal(10, 4)
+  /// Aynı konuşmada 24 saatte en fazla token (giriş + çıkış)
+  conversationMaxTokens Int @default(150000)
+  /// true: usdTry TCMB döviz satış kurundan otomatik güncellenir; false: elle girilen kur
+  fxAuto       Boolean  @default(true)
+  /// usdTry'nin alındığı TCMB bülteninin tarihi (otomatikte)
+  fxRateDate   DateTime? @db.Date
+  updatedAt    DateTime @updatedAt
+  updatedById  String?  @db.Uuid
+}
+
+/// TCMB gösterge kurları (günlük bülten). Yalnız SaaS sahibi tarafı okur/yazar.
+model FxRate {
+  currency     String
+  /// Bülten tarihi
+  date         DateTime @db.Date
+  forexSelling Decimal  @db.Decimal(12, 4)
+  bulletinNo   String?
+  /// Bu bültenin son başarıyla okunduğu an
+  fetchedAt    DateTime @default(now())
+
+  @@id([currency, date])
+}
+
+/// Salon cüzdanı (defterden türetilen önbellek; defter ile aynı işlemde güncellenir).
+model AiWallet {
+  tenantId                String    @id @db.Uuid
+  /// Aylık dönemlerin başladığı an (abonelik dönemi başlangıcı ya da cüzdanın açıldığı an)
+  anchorAt                DateTime
+  periodStart             DateTime
+  periodEnd               DateTime
+  monthlyGrantKurus       Int       @default(0)
+  monthlyRemainingKurus   Int       @default(0)
+  purchasedRemainingKurus Int       @default(0)
+  /// Bu dönemde ulaşılan en yüksek ek bakiye (yüzde paydası)
+  purchasedPeakKurus      Int       @default(0)
+  /// Ek bakiyenin son geçerlilik anı (son satın alımdan 12 ay)
+  purchasedExpiresAt      DateTime?
+  warned80At              DateTime?
+  warned100At             DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+enum AiCreditBucket {
+  MONTHLY
+  PURCHASED
+}
+
+enum AiCreditEntryType {
+  MONTHLY_GRANT
+  MONTHLY_EXPIRE
+  PURCHASE_CREDIT
+  PURCHASE_EXPIRE
+  USAGE_DEBIT
+  REFUND_DEBIT
+  ADMIN_ADJUST
+}
+
+/// Kullanım hakkı defteri: yalnızca eklenir, düzeltme ters kayıtla yapılır.
+model AiCreditLedger {
+  id             String            @id @default(uuid()) @db.Uuid
+  tenantId       String            @db.Uuid
+  bucket         AiCreditBucket
+  type           AiCreditEntryType
+  /// İşaretli tutar (kuruş): + hak ekler, - düşer
+  amountKurus    Int
+  periodStart    DateTime?
+  usageEventId   String?           @db.Uuid
+  purchaseId     String?           @db.Uuid
+  idempotencyKey String            @unique
+  actorId        String?           @db.Uuid
+  note           String?
+  createdAt      DateTime          @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+}
+
+/// Her yapay zekâ yanıtının token kullanımı ve gerçek maliyeti. Mesaj içeriği tutulmaz.
+model AiUsageEvent {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @db.Uuid
+  conversationId   String?  @db.Uuid
+  /// Yanıtlanan müşteri mesajı
+  messageId        String?  @db.Uuid
+  /// "chat" | "assistant"
+  kind             String   @default("chat")
+  provider         String
+  model            String
+  calls            Int
+  inputTokens      Int
+  outputTokens     Int
+  cacheReadTokens  Int
+  cacheWriteTokens Int
+  costMicroUsd     Int
+  /// Salonun hakkından düşülen iç değer (kuruş)
+  debitKurus       Int      @default(0)
+  outcome          String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([conversationId, createdAt])
+  @@index([messageId])
+  @@index([createdAt])
+}
+
+enum AiCreditPurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+/// Ek yapay zekâ kullanım paketi: tek seferlik iyzico ödeme formu. Kart bilgisi tutulmaz.
+model AiCreditPurchase {
+  id                     String                 @id @default(uuid()) @db.Uuid
+  tenantId               String                 @db.Uuid
+  userId                 String                 @db.Uuid
+  environment            String
+  conversationId         String                 @unique
+  token                  String?                @unique
+  /// KDV hariç
+  netAmount              Decimal                @db.Decimal(12, 2)
+  vatRate                Decimal                @db.Decimal(5, 2)
+  grossAmount            Decimal                @db.Decimal(12, 2)
+  /// Ödeme doğrulanınca cüzdana yüklenecek iç değer (kuruş)
+  creditKurus            Int
+  status                 AiCreditPurchaseStatus @default(PENDING)
+  iyzicoPaymentId        String?
+  /// iyzico sepet satırı işlem kimlikleri (iade için)
+  paymentTransactionIds  Json?
+  termsVersion           String
+  error                  String?
+  createdAt              DateTime               @default(now())
+  completedAt            DateTime?
+  refundedAt             DateTime?
+  /// iyzico'da iade edilen toplam (KDV dahil). Kısmi iadede durum COMPLETED kalır.
+  refundedAmount         Decimal                @default(0) @db.Decimal(12, 2)
+  /// İadeyle cüzdandan geri alınan değer (kuruş)
+  refundedCreditKurus    Int                    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
 }

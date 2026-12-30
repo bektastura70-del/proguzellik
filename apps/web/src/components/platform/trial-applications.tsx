@@ -19,6 +19,13 @@ export type TrialApplication = {
   planCode: string | null;
   note: string | null;
   marketingConsent: boolean;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  utmContent: string | null;
+  fbclidPresent: boolean | null;
+  referrerHost: string | null;
+  landingPath: string | null;
   verifiedAt: string | null;
   decidedAt: string | null;
   rejectReason: string | null;
@@ -38,6 +45,16 @@ const STATUS: Record<TrialApplication["status"], { label: string; tone: "amber" 
 const when = (iso: string) => dateTr(iso, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 /** +905321234567 → 0532 123 45 67 */
 const phoneTr = (p: string) => (/^\+90(\d{3})(\d{3})(\d{2})(\d{2})$/.exec(p)?.slice(1) ?? []).join(" ").replace(/^/, "0") || p;
+
+const META_HOST = /(^|\.)(facebook|instagram|fb|messenger)\.com$/;
+/** Başvurunun geldiği yer için kısa etiket (reklam ölçümü). */
+export function sourceLabel(a: Pick<TrialApplication, "utmSource" | "utmMedium" | "fbclidPresent" | "referrerHost">): { label: string; meta: boolean } {
+  const meta = /^(meta|facebook|fb|instagram|ig)$/i.test(a.utmSource ?? "") || a.fbclidPresent === true || META_HOST.test(a.referrerHost ?? "");
+  if (a.utmSource) return { label: a.utmMedium ? `${a.utmSource} / ${a.utmMedium}` : a.utmSource, meta };
+  if (a.fbclidPresent) return { label: "Meta reklamı (fbclid)", meta };
+  if (a.referrerHost) return { label: a.referrerHost, meta };
+  return { label: "Doğrudan / bilinmiyor", meta };
+}
 
 /** Bekleyen başvuru sayısı (sekme rozeti için). */
 export const usePendingApplications = () => useApi<ListResponse>("/platform/trial-applications?status=PENDING");
@@ -119,7 +136,10 @@ export function TrialApplicationsCard({ onOpenTenant, onChanged }: { onOpenTenan
               <Td>{a.fullName}</Td>
               <Td className="text-xs"><div>{a.email}</div><div className="text-neutral-500">{phoneTr(a.phone)}</div></Td>
               <Td className="text-xs">{a.planCode ?? "—"}{a.staffCount ? ` · ${a.staffCount} personel` : ""}</Td>
-              <Td className="text-xs">{when(a.verifiedAt ?? a.createdAt)}</Td>
+              <Td className="text-xs">
+                <div>{when(a.verifiedAt ?? a.createdAt)}</div>
+                <Badge tone={sourceLabel(a).meta ? "brand" : "neutral"} className="mt-1" data-testid="application-source">{sourceLabel(a).label}</Badge>
+              </Td>
               <Td>
                 <Badge tone={STATUS[a.status].tone}>{STATUS[a.status].label}</Badge>
                 {a.warnings.length > 0 && <div className="mt-1 text-xs text-amber-700">⚠ {a.warnings.length} uyarı</div>}
@@ -215,6 +235,12 @@ function ApplicationDialog({ app, onClose, onDone }: { app: TrialApplication; on
           <dt className="text-neutral-500">Başvuru</dt><dd>{when(app.createdAt)}{app.verifiedAt ? ` · doğrulandı ${when(app.verifiedAt)}` : ""}</dd>
           {app.city && <><dt className="text-neutral-500">Şehir</dt><dd>{app.city}</dd></>}
           {app.staffCount && <><dt className="text-neutral-500">Personel</dt><dd>{app.staffCount}</dd></>}
+          <dt className="text-neutral-500">Kaynak</dt>
+          <dd data-testid="application-source-detail">
+            {sourceLabel(app).label}
+            {app.utmCampaign && <div className="text-xs text-neutral-500">Kampanya: {app.utmCampaign}{app.utmContent ? ` · İçerik: ${app.utmContent}` : ""}</div>}
+            {(app.referrerHost || app.landingPath) && <div className="text-xs text-neutral-500">{app.referrerHost ? `Yönlendiren: ${app.referrerHost}` : ""}{app.referrerHost && app.landingPath ? " · " : ""}{app.landingPath ? `İlk sayfa: ${app.landingPath}` : ""}</div>}
+          </dd>
           <dt className="text-neutral-500">Ticari ileti</dt><dd>{app.marketingConsent ? "İzin verdi" : "İzin vermedi"}</dd>
           {app.note && <><dt className="text-neutral-500">Not</dt><dd className="whitespace-pre-wrap">{app.note}</dd></>}
           {app.status === "REJECTED" && <><dt className="text-neutral-500">Ret gerekçesi</dt><dd>{app.rejectReason}</dd></>}
@@ -245,7 +271,7 @@ function ApplicationDialog({ app, onClose, onDone }: { app: TrialApplication; on
                   <PlanOptions plans={plans.data} current={app.planCode ?? undefined} />
                 </Select>
               </Field>
-              <Field label="Deneme süresi (gün)"><Input name="trialDays" type="number" min={1} max={60} defaultValue={14} required /></Field>
+              <Field label="Deneme süresi (gün)"><Input name="trialDays" type="number" min={1} max={60} defaultValue={7} required /></Field>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button className="flex-1" disabled={busy || (app.warnings.length > 0 && !ack)}>{busy ? "Açılıyor…" : "Onayla ve davet gönder"}</Button>

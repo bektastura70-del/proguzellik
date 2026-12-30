@@ -13,7 +13,7 @@ Abonelik, yazılımın mülkiyetinin veya kaynak kodunun devri anlamına gelmez.
 
 ## 2. Ücretsiz Deneme
 
-Pro Güzellik, uygun gördüğü işletmelere 14 günlük ücretsiz deneme imkânı sağlayabilir.
+Pro Güzellik, uygun gördüğü işletmelere 7 günlük ücretsiz deneme imkânı sağlayabilir.
 
 Deneme süresinin sona ermesi, kullanıcı tarafından ücretli abonelik açıkça onaylanmadıkça otomatik ödeme yükümlülüğü oluşturmaz.
 
@@ -26,7 +26,7 @@ Abonelik bedelleri, işletmenin seçtiği pakete göre belirlenir.
 Aksi açıkça belirtilmedikçe:
 
 - Aylık abonelik ücretleri abonelik döneminin başlangıcında peşin ödenir.
-- Fiyatlar KDV hariç gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
+- Abonelik paketlerinin fiyatları KDV dahil gösterilir; ödeme öncesinde KDV ve toplam tutar açıklanır.
 - Abonelik, kullanıcı tarafından iptal edilmediği sürece seçilen yenileme koşullarına göre devam edebilir.
 - Otomatik tahsilat ancak kullanıcı tarafından ayrıca yetkilendirilmiş ve ödeme altyapısı etkinleştirilmişse yapılır.
 - Ödeme gecikmesi durumunda işletmeye bildirim yapılır.
@@ -54,7 +54,7 @@ Aylık abonelikte hizmetin sunulduğu ve kullanıldığı dönemlere ilişkin ü
 
 Hizmetin Pro Güzellik'ten kaynaklanan bir nedenle hiç sunulamaması, esaslı biçimde eksik ifa edilmesi veya mevzuatın iade gerektirdiği diğer hâllerde iade talebi değerlendirilir.
 
-Yıllık aboneliklerin erken iptali ve kullanılmayan dönemlere ilişkin iade koşulları, satın alma öncesinde açıklanan yıllık paket şartlarına göre belirlenir.
+Yıllık abonelik, yıllık dönemin başladığı tarihten (ilk satın alma veya yenileme tarihi) itibaren 14 gün içinde iptal edilirse o dönem için ödenen bedelin tamamı iade edilir. Bu süreden sonra yapılan iptallerde hizmet, ödenmiş dönemin sonuna kadar kullanılmaya devam eder ve kullanılmayan aylar için iade yapılmaz. Aylık aboneliklerde kullanılmayan günler için iade yapılmaz.
 
 Tüketici sıfatına sahip kullanıcılara kanunen tanınan cayma hakları ve diğer zorunlu haklar saklıdır.
 

@@ -1,5 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { loadEnv } from "../src/config/env";
 import { api, createApp, createTenantWithUser, futureAt, login, owner, resetDb, setupSalon } from "./helpers";
 import { enablePwa, lastOtp, portal, portalLogin } from "./portal-helpers";
 
@@ -217,6 +218,73 @@ describe("PWA müşteri portalı (Modül 1)", () => {
     const tk = await portalLogin(app, A.tenant.slug, "cikis@test.local");
     await portal(app, A.tenant.slug, tk).post("/logout").expect(200);
     await portal(app, A.tenant.slug, tk).get("/me").expect(401);
+  });
+
+  it("mağaza inceleme girişi: yalnızca tanımlı işletmede ve adreste sabit kod, e-posta gitmez; varsayılan kapalı", async () => {
+    const env = loadEnv();
+    const before = { REVIEW_LOGIN_SLUG: env.REVIEW_LOGIN_SLUG, REVIEW_LOGIN_EMAIL: env.REVIEW_LOGIN_EMAIL, REVIEW_LOGIN_CODE: env.REVIEW_LOGIN_CODE };
+    const email = "inceleme@test.local";
+    // Kapalıyken (tanımsız) sabit kod çalışmaz
+    await http().post(`/public/salons/${A.tenant.slug}/portal/otp`).send({ email }).expect(202);
+    await http().post(`/public/salons/${A.tenant.slug}/portal/verify`).send({ email, code: "246810" }).expect(401);
+    Object.assign(env, { REVIEW_LOGIN_SLUG: A.tenant.slug, REVIEW_LOGIN_EMAIL: email, REVIEW_LOGIN_CODE: "246810" });
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { MockEmailProvider } = require("../src/email/email.provider");
+      const outbox = app.get(MockEmailProvider).outbox as { to: string }[];
+      const sentBefore = outbox.filter((m) => m.to === email).length;
+      await http().post(`/public/salons/${A.tenant.slug}/portal/otp`).send({ email: " Inceleme@Test.local " }).expect(202);
+      expect(outbox.filter((m) => m.to === email).length).toBe(sentBefore);
+      const ok = await http().post(`/public/salons/${A.tenant.slug}/portal/verify`).send({ email, code: "246810" }).expect(200);
+      await portal(app, A.tenant.slug, ok.body.token).get("/me").expect(200);
+      // Başka işletmede aynı adres: normal akış (rastgele kod e-postayla), sabit kod geçmez
+      await http().post(`/public/salons/${B.tenant.slug}/portal/otp`).send({ email }).expect(202);
+      expect(outbox.filter((m) => m.to === email).length).toBe(sentBefore + 1);
+      await http().post(`/public/salons/${B.tenant.slug}/portal/verify`).send({ email, code: "246810" }).expect(401);
+      // Aynı işletmede başka adres: sabit kod geçmez
+      await http().post(`/public/salons/${A.tenant.slug}/portal/otp`).send({ email: "baska@test.local" }).expect(202);
+      await http().post(`/public/salons/${A.tenant.slug}/portal/verify`).send({ email: "baska@test.local", code: "246810" }).expect(401);
+    } finally {
+      Object.assign(env, before);
+    }
+  });
+
+  it("hesap silme: yeni kod ister, yanlış kodla silinmez; doğru kodla kimlik, oturumlar ve abonelikler silinir, salon kaydı kalır", async () => {
+    const email = "sil@test.local";
+    const tk = await portalLogin(app, A.tenant.slug, email);
+    const p = portal(app, A.tenant.slug, tk);
+    const r = await p.post("/bookings").set("Idempotency-Key", "silme-testi-0001").send({ ...guest, phone: "0532 999 88 77", serviceId: s.service.id, startsAt: futureAt(6, "15:00") }).expect(201);
+    const apptId = r.body.id ?? r.body.appointment?.id;
+    const identity = await su.customerIdentity.findFirstOrThrow({ where: { tenantId: A.tenant.id, email } });
+    await su.pushSubscription.create({ data: { tenantId: A.tenant.id, audience: "CUSTOMER", identityId: identity.id, endpoint: "https://fcm.googleapis.com/fcm/send/silme", p256dh: "x", auth: "y" } });
+
+    // Oturumsuz silinemez
+    await portal(app, A.tenant.slug).post("/me/delete").send({ code: "123456" }).expect(401);
+    // Giriş kodu (tüketilmiş) yeniden kullanılamaz; yeni kod gerekir
+    await p.post("/me/delete").send({ code: "000000" }).expect(401);
+    await http().post(`/public/salons/${A.tenant.slug}/portal/otp`).send({ email }).expect(202);
+    const code = lastOtp(app, email)!;
+    const wrong = code === "111111" ? "222222" : "111111";
+    await p.post("/me/delete").send({ code: wrong }).expect(401);
+    expect(await su.customerIdentity.count({ where: { id: identity.id } })).toBe(1);
+    // Başka salonun oturumu bu salonda silemez
+    await portal(app, B.tenant.slug, tk).post("/me/delete").send({ code }).expect(401);
+
+    await p.post("/me/delete").send({ code }).expect(200);
+    expect(await su.customerIdentity.count({ where: { id: identity.id } })).toBe(0);
+    expect(await su.customerPortalSession.count({ where: { identityId: identity.id } })).toBe(0);
+    expect(await su.pushSubscription.count({ where: { identityId: identity.id } })).toBe(0);
+    expect(await su.customerOtp.count({ where: { tenantId: A.tenant.id, destination: email } })).toBe(0);
+    if (apptId) {
+      const appt = await su.appointment.findUniqueOrThrow({ where: { id: apptId } });
+      expect(appt.portalIdentityId).toBeNull();
+    }
+    expect(await su.appointment.count({ where: { tenantId: A.tenant.id, customer: { phone: { contains: "999" } } } })).toBeGreaterThan(0);
+    expect(await su.auditLog.count({ where: { tenantId: A.tenant.id, action: "portal.identity_deleted", entityId: identity.id } })).toBe(1);
+    await p.get("/me").expect(401);
+    // Aynı e-postayla yeniden giriş yeni (boş) bir hesap açar
+    const tk2 = await portalLogin(app, A.tenant.slug, email);
+    await portal(app, A.tenant.slug, tk2).get("/me").expect(200);
   });
 
   it("işletme askıya alınınca portal kapanır", async () => {

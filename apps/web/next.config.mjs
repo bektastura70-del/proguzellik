@@ -36,10 +36,37 @@ const paymentPageHeaders = [
       `img-src 'self' data: blob: ${IYZICO}`,
       `font-src 'self' data: ${IYZICO}`,
       `connect-src 'self' ${IYZICO}`,
-      `frame-src ${IYZICO}`,
+      // 3D Secure: iyzico kart doğrulamasında bankanın kendi sayfasına (her bankada farklı alan adı) yönlendirir ya da onu
+      // çerçevede açar. Yalnız iyzico'ya izin verilince canlıda "Öde" düğmesi dönüp kalıyordu (sandbox'ta 3D sayfası
+      // iyzico'nun kendi alan adında olduğu için görülmedi). Bu yüzden çerçeve ve form hedefi yalnız ödeme sayfalarında
+      // herhangi bir HTTPS adrese açıktır; betikler yine yalnız iyzico'dan yüklenir.
+      `frame-src ${IYZICO} https:`,
       "frame-ancestors 'none'",
       "base-uri 'self'",
-      `form-action 'self' ${IYZICO}`,
+      `form-action 'self' ${IYZICO} https:`,
+    ].join("; "),
+  },
+];
+
+/**
+ * Yalnız "WhatsApp'ı bağla" sayfası: Meta JavaScript SDK'sı ve Embedded Signup penceresi Meta alan adlarından yüklenir.
+ * Sayfaya tam sayfa geçişle girilir (istemci içi gezinmede sıkı politika kalırdı).
+ */
+const META = "https://connect.facebook.net https://*.facebook.com";
+const metaConnectHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline' ${META}`,
+      "style-src 'self' 'unsafe-inline'",
+      `img-src 'self' data: blob: ${META} https://*.fbcdn.net`,
+      "font-src 'self' data:",
+      `connect-src 'self' ${META}`,
+      "frame-src https://*.facebook.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
     ].join("; "),
   },
 ];
@@ -60,7 +87,10 @@ const nextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/panel/abonelik/odeme", headers: paymentPageHeaders },
+      { source: "/panel/abonelik/ai-paket", headers: paymentPageHeaders },
       { source: "/satin-al/odeme", headers: paymentPageHeaders },
+      { source: "/panel/kanallar/whatsapp-bagla", headers: metaConnectHeaders },
+      { source: "/panel/kanallar/instagram-bagla", headers: metaConnectHeaders },
     ];
   },
 };

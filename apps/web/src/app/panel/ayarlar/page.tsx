@@ -6,8 +6,9 @@ import { useSession } from "@/components/panel/session";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Dialog, Field, Input, PageHeader, Select, Spinner, Table, Td, useToast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { ROLE_TR } from "@/lib/format";
+import { SalonListingCard } from "@/components/panel/salon-listing-card";
 
-type Settings = { name: string; slug: string; phone: string | null; email: string | null; address: string | null; timezone: string; onlineBookingEnabled: boolean; requireMfa: boolean; packageReminderDays: number; renewalRemindersEnabled: boolean; lowStockEmailEnabled?: boolean; features?: { renewalReminders: boolean } };
+type Settings = { name: string; slug: string; phone: string | null; email: string | null; address: string | null; neighborhood?: string | null; timezone: string; onlineBookingEnabled: boolean; requireMfa: boolean; packageReminderDays: number; renewalRemindersEnabled: boolean; lowStockEmailEnabled?: boolean; features?: { renewalReminders: boolean } };
 type TeamInvite = { id: string; email: string; fullName: string; role: string; status: "PENDING_DELIVERY" | "SENT"; expiresAt: string | null; sentAt: string | null };
 type InviteResult = { delivered: boolean; reason?: string };
 type Member = { id: string; role: string; isActive: boolean; user: { id: string; fullName: string; email: string } };
@@ -32,7 +33,7 @@ export default function SettingsPage() {
       <PageHeader title="Ayarlar" />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="İşletme bilgileri" />
+          <CardHeader title="İşletme bilgileri" action={<Link href="/panel/baslangic" className="text-sm text-brand-700 underline">Kurulum sihirbazı</Link>} />
           <CardBody>
             <form className="space-y-4" onSubmit={async (e) => {
               e.preventDefault();
@@ -47,7 +48,11 @@ export default function SettingsPage() {
                 <Field label="Telefon"><Input name="phone" defaultValue={s.phone ?? ""} /></Field>
                 <Field label="E-posta"><Input name="email" type="email" defaultValue={s.email ?? ""} /></Field>
               </div>
-              <Field label="Adres"><Input name="address" defaultValue={s.address ?? ""} /></Field>
+              <Field label="Açık adres" hint="Cadde, sokak, bina ve kapı no"><Input name="address" defaultValue={s.address ?? ""} maxLength={300} /></Field>
+              <p className="text-xs text-neutral-500">
+                Mahalle: <span className="font-medium text-neutral-700">{s.neighborhood ?? "seçilmedi"}</span>. İl, ilçe ve mahalle aşağıdaki salon rehberi kartında resmî listeden seçilir.
+                Salon sayfanızda açık adres, mahalle, ilçe ve il birlikte tam adres olarak görünür.
+              </p>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="online" defaultChecked={s.onlineBookingEnabled} className="accent-brand-600" /> Online randevu sayfası açık</label>
               <p className="text-xs text-neutral-500">Online randevu adresi: /r/{s.slug}</p>
               <Field label="Paket bitiş hatırlatması (gün önce)" hint="WhatsApp bağlıysa süreli paketi bitmek üzere olan ve seansı kalan müşteriye mesaj planlanır."><Input name="packageReminderDays" type="number" min={1} max={60} defaultValue={s.packageReminderDays} /></Field>
@@ -120,6 +125,11 @@ export default function SettingsPage() {
               <p className="text-xs text-neutral-500">Açmadan önce kendi hesabınızda 2FA'yı etkinleştirip 2FA ile giriş yapmış olmalısınız. <Link className="text-brand-700" href="/guvenlik">Hesap güvenliği</Link></p>
             </CardBody>
           </Card>
+        )}
+        {can("OWNER", "MANAGER") && (
+          <div className="lg:col-span-2">
+            <SalonListingCard canEdit={can("OWNER")} />
+          </div>
         )}
         <Card>
           <CardHeader title="Ekip ve yetkiler" action={<Button size="sm" onClick={() => setInviting(true)}>Kullanıcı davet et</Button>} />

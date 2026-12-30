@@ -4,14 +4,17 @@ import { AuditService } from "../audit/audit.service";
 import { TenantInfo } from "../common/decorators";
 import { PrismaService, Tx } from "../prisma/prisma.service";
 import { igCreds, waCreds } from "./channels.service";
-import { MetaApiError, MetaDisabledError, MetaGateway, toE164 } from "./meta.gateway";
+import { MetaApiError, MetaDisabledError, MetaGateway, isBsuid, toE164 } from "./meta.gateway";
 
 /** Meta kuralı: işletme serbest metni yalnızca müşterinin son mesajından sonraki 24 saat içinde gönderebilir. */
 export const WINDOW_MS = 24 * 3_600_000;
 export const windowOpen = (lastInboundAt: Date | null, now = Date.now()) => !!lastInboundAt && now - lastInboundAt.getTime() < WINDOW_MS;
 
 export interface InboundMessage {
+  /** WhatsApp: telefon (wa_id), yoksa BSUID · Instagram: IGSID */
   externalUserId: string;
+  /** WhatsApp: telefonla birlikte gelen BSUID (önceden yalnız BSUID ile açılmış konuşmayı telefona taşımak için) */
+  userId?: string;
   name?: string | null;
   providerMessageId: string;
   text: string;
@@ -56,11 +59,17 @@ export class InboxService {
     return this.prisma.withTenant(this.ctx(conn.tenantId), async (tx) => {
       if (await tx.conversationMessage.findUnique({ where: { providerMessageId: m.providerMessageId }, select: { id: true } })) return null;
       let conv = await tx.conversation.findUnique({ where: { connectionId_externalUserId: { connectionId: conn.id, externalUserId: m.externalUserId } } });
+      const findCustomer = async () =>
+        conn.channel === "WHATSAPP" && !isBsuid(m.externalUserId)
+          ? await tx.customer.findFirst({ where: { phone: { in: phoneCandidates(m.externalUserId) }, anonymizedAt: null }, select: { id: true } })
+          : null;
+      // Kişi önce numarasız (BSUID) yazdıysa ve şimdi numarası da geliyorsa aynı konuşma telefona taşınır.
+      if (!conv && m.userId && m.userId !== m.externalUserId) {
+        const prev = await tx.conversation.findUnique({ where: { connectionId_externalUserId: { connectionId: conn.id, externalUserId: m.userId } } });
+        if (prev) conv = await tx.conversation.update({ where: { id: prev.id }, data: { externalUserId: m.externalUserId, ...(prev.customerId ? {} : { customerId: (await findCustomer())?.id ?? null }) } });
+      }
       if (!conv) {
-        const customer =
-          conn.channel === "WHATSAPP"
-            ? await tx.customer.findFirst({ where: { phone: { in: phoneCandidates(m.externalUserId) }, anonymizedAt: null }, select: { id: true } })
-            : null;
+        const customer = await findCustomer();
         conv = await tx.conversation.create({
           data: { tenantId: conn.tenantId, connectionId: conn.id, channel: conn.channel, externalUserId: m.externalUserId, displayName: m.name ?? null, customerId: customer?.id ?? null },
         });
@@ -150,6 +159,26 @@ export class InboxService {
 
   static view<T extends { providerMessageId: string | null }>(m: T) {
     return { ...m, simulated: !!m.providerMessageId?.startsWith("mock.") };
+  }
+
+  /**
+   * Menü rozeti için. needsStaff: personele devredilmiş (ya da personelin devraldığı) ve müşterinin son mesajına personel
+   * henüz yanıt yazmamış konuşmalar (24 saatlik pencere içinde). Konuşmanın panelde açık olması bunu "okundu" yapmaz.
+   */
+  summary(t: TenantInfo) {
+    return this.prisma.withTenant(t, async (tx) => {
+      const since = new Date(Date.now() - 24 * 3_600_000);
+      const [unread, humans] = await Promise.all([
+        tx.conversation.count({ where: { unread: { gt: 0 } } }),
+        tx.conversation.findMany({
+          where: { mode: "HUMAN", lastInboundAt: { gt: since } },
+          select: { lastInboundAt: true, messages: { where: { author: "STAFF" }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } },
+          take: 200,
+        }),
+      ]);
+      const needsStaff = humans.filter((c) => !c.messages[0] || (c.lastInboundAt && c.messages[0].createdAt < c.lastInboundAt)).length;
+      return { unread, needsStaff };
+    });
   }
 
   list(t: TenantInfo, q: { mode?: ConversationMode; unread?: boolean }) {

@@ -13,6 +13,8 @@ import { approvedVersionsOf, cycleAmount, priceForNewSale, withVat } from "../pl
 import { IyzicoClient, IyzicoError, IyzicoOrder, IyzicoSubscriptionDetail, verifyIyzicoSubscriptionSignature } from "./iyzico.client";
 
 export const IYZICO = "iyzico";
+/** Yıllık pakette tam iade süresi (Teslimat ve İade 1.1, seçenek C). */
+export const YEARLY_REFUND_DAYS = 14;
 const addCycle = (d: Date, cycle: BillingCycle) => {
   const n = new Date(d);
   if (cycle === "MONTHLY") n.setUTCMonth(n.getUTCMonth() + 1);
@@ -27,6 +29,9 @@ export interface IyzicoBillingInput {
   billing: { fullName: string; identityNumber: string; gsmNumber: string; city: string; address: string };
   /** Mesafeli Satış Sözleşmesi ve Teslimat/İade Şartları onayı (sunucuda denetim kaydına yazılır) */
   acceptedTerms: true;
+  /** Otomatik yenileme ve anında ifa (cayma hakkı yok) onayları; denetim kaydına yazılır */
+  acceptedRenewal: true;
+  acceptedInstantPerformance: true;
   termsVersion: string;
 }
 
@@ -42,6 +47,10 @@ export interface WebhookBody {
   iyziReferenceCode?: string;
   iyziEventType?: string;
 }
+
+/** Ödeme sayfasında onaylanan belgeler ve ayrı onaylar (sürüm: web IYZICO_DOCS_DATES). */
+const TERMS_DOCS = ["on-bilgilendirme-formu", "mesafeli-satis-sozlesmesi", "teslimat-ve-iade-sartlari"];
+const TERMS_CONSENTS = ["otomatik_yenileme", "aninda_ifa_cayma_yok"];
 
 /**
  * iyzico Abonelik akışı:
@@ -108,7 +117,13 @@ export class IyzicoBillingService {
   }) {
     const env = this.client.environment!;
     const { plan, price, net, gross } = p.quote;
-    const link = await this.planLink(env, plan, price, p.cycle);
+    // iyzico ürün/plan oluşturamazsa (ör. 100001: Abonelik ürünü hesapta açık değil) kullanıcı 500 yerine anlaşılır mesaj görür.
+    const link = await this.planLink(env, plan, price, p.cycle).catch(async (e: unknown) => {
+      if (!(e instanceof IyzicoError)) throw e;
+      this.logger.error(`iyzico abonelik planı hazırlanamadı (${env}): ${e.message}`);
+      await this.audit.logPlatform({ action: "iyzico.plan_failed", metadata: { env, plan: plan.code, cycle: p.cycle, error: e.message } });
+      throw new BadGatewayException("Ödeme sistemi şu an abonelik başlatamıyor. Kartınızdan ücret alınmadı; lütfen daha sonra tekrar deneyin veya bizimle iletişime geçin.");
+    });
     const conversationId = `pg-${randomUUID()}`;
     const parts = p.billing.fullName.trim().split(/\s+/);
     const surname = parts.length > 1 ? parts.pop()! : parts[0];
@@ -159,7 +174,7 @@ export class IyzicoBillingService {
     const quote = await this.saleQuote(req.planCode, req.billingCycle);
     if (quote.plan.maxStaff < 1) throw new ConflictException("Bu paket satışta değil");
     const { conversationId, env, result } = await this.openForm({ owner: { purchaseRequestId: req.id }, email: req.email, businessName: req.businessName, quote, cycle: req.billingCycle, billing, callback: "purchase" });
-    await this.audit.logPlatform({ action: "purchase.checkout_started", ip, entity: "PurchaseRequest", entityId: req.id, metadata: { env, plan: quote.plan.code, cycle: req.billingCycle, gross: quote.gross.toFixed(2), conversationId, termsAccepted: { version: termsVersion, at: new Date().toISOString(), docs: ["mesafeli-satis-sozlesmesi", "teslimat-ve-iade-sartlari"] } } });
+    await this.audit.logPlatform({ action: "purchase.checkout_started", ip, entity: "PurchaseRequest", entityId: req.id, metadata: { env, plan: quote.plan.code, cycle: req.billingCycle, gross: quote.gross.toFixed(2), conversationId, termsAccepted: { version: termsVersion, at: new Date().toISOString(), docs: TERMS_DOCS, consents: TERMS_CONSENTS } } });
     return result;
   }
 
@@ -240,7 +255,7 @@ export class IyzicoBillingService {
     }
     const tenant = await db.tenant.findUniqueOrThrow({ where: { id: t.tenantId } });
     const { conversationId, env, result } = await this.openForm({ owner: { tenantId: t.tenantId, userId: t.userId }, email: user.email, businessName: tenant.name, quote, cycle: b.billingCycle, billing: b.billing, callback: "panel" });
-    await this.audit.logPlatform({ tenantId: t.tenantId, actorId: t.userId, action: "iyzico.checkout_started", metadata: { env, plan: plan.code, cycle: b.billingCycle, gross: quote.gross.toFixed(2), conversationId, termsAccepted: { version: b.termsVersion, at: new Date().toISOString(), docs: ["mesafeli-satis-sozlesmesi", "teslimat-ve-iade-sartlari"] } } });
+    await this.audit.logPlatform({ tenantId: t.tenantId, actorId: t.userId, action: "iyzico.checkout_started", metadata: { env, plan: plan.code, cycle: b.billingCycle, gross: quote.gross.toFixed(2), conversationId, termsAccepted: { version: b.termsVersion, at: new Date().toISOString(), docs: TERMS_DOCS, consents: TERMS_CONSENTS } } });
     return result;
   }
 
@@ -473,6 +488,36 @@ export class IyzicoBillingService {
     } catch (e) {
       throw new BadGatewayException(`iyzico iptali yapılamadı: ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * Yıllık paket dönem başından itibaren YEARLY_REFUND_DAYS gün içinde iptal edilirse o dönemin bedeli iade edilir
+   * (Teslimat ve İade 1.1). Para iadesi iyzico panelinden elle yapılır: burada yalnız denetim kaydı ve
+   * SaaS sahibine bildirim oluşur. Erişim kuralı değişmez (dönem sonunda iptal).
+   */
+  async flagYearlyRefund(sub: Subscription, actorId: string | null, now = new Date()) {
+    if (sub.provider !== IYZICO || sub.billingCycle !== "YEARLY") return false;
+    const deadline = new Date(sub.currentPeriodStart.getTime() + YEARLY_REFUND_DAYS * 86_400_000);
+    if (now.getTime() > deadline.getTime()) return false;
+    const db = this.prisma.platform;
+    const pay = await db.subscriptionPayment.findFirst({ where: { subscriptionId: sub.id, status: "PAID", provider: IYZICO }, orderBy: { createdAt: "desc" } });
+    const tenant = await db.tenant.findUnique({ where: { id: sub.tenantId }, select: { name: true } });
+    const amount = pay?.amount.toFixed(2) ?? "?";
+    await this.audit.logPlatform({
+      tenantId: sub.tenantId,
+      actorId,
+      action: "iyzico.refund_due",
+      entity: "SubscriptionPayment",
+      entityId: pay?.id,
+      metadata: { reason: "yearly_cancel_within_14_days", order: pay?.providerRef ?? null, amount, periodStart: sub.currentPeriodStart.toISOString(), deadline: deadline.toISOString() },
+    });
+    await this.notifyPlatform(
+      `İade gerekiyor: yıllık paket ${YEARLY_REFUND_DAYS} gün içinde iptal edildi (${amount} TL)`,
+      `${tenant?.name ?? sub.tenantId} yıllık aboneliğini dönem başından itibaren ${YEARLY_REFUND_DAYS} gün içinde iptal etti. ` +
+        `iyzico sipariş referansı: ${pay?.providerRef ?? "bulunamadı"}. iyzico panelinden ${amount} TL iade yapın, ` +
+        `ardından Platform > İşletme > Tahsilatlar bölümünde bu ödemeyi "İade edildi" olarak işaretleyin.`,
+    );
+    return true;
   }
 
   /** Süresi dolup iptal edilen aboneliğin iyzico tarafı da durdurulur (otomatik çekim sürmesin). */

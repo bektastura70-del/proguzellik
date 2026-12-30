@@ -183,17 +183,17 @@ describe("Deneme başvurusu (kayıt kapalıyken): başvuru → doğrulama → Ow
       expect((await su.trialApplication.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
     });
 
-    it("onay: işletme 14 gün denemede açılır, sahibine davet gider, başvuru işletmeye bağlanır ve denetlenir", async () => {
+    it("onay: işletme 7 gün denemede açılır, sahibine davet gider, başvuru işletmeye bağlanır ve denetlenir", async () => {
       const id = await pendingApplication({ email: "onay@basvuru.test", businessName: "Papatya Salon", fullName: "Papatya Er", planCode: "STARTER" });
       const r = await admin
         .post(`/platform/trial-applications/${id}/approve`)
-        .send({ name: "Papatya Güzellik", ownerName: "Papatya Er", ownerEmail: "onay@basvuru.test", planCode: "STARTER", trialDays: 14 })
+        .send({ name: "Papatya Güzellik", ownerName: "Papatya Er", ownerEmail: "onay@basvuru.test", planCode: "STARTER", trialDays: 7 })
         .expect(200);
       expect(r.body.invite.delivered).toBe(true);
       expect(r.body.application).toMatchObject({ status: "APPROVED", tenantId: r.body.tenant.id });
       const t = await su.tenant.findUniqueOrThrow({ where: { id: r.body.tenant.id } });
       expect(t).toMatchObject({ name: "Papatya Güzellik", status: "TRIAL", planCode: "STARTER", email: "onay@basvuru.test" });
-      expect((t.trialEndsAt!.getTime() - Date.now()) / DAY).toBeGreaterThan(13.99);
+      expect((t.trialEndsAt!.getTime() - Date.now()) / DAY).toBeGreaterThan(6.99);
       const inv = await su.tenantInvite.findFirstOrThrow({ where: { tenantId: t.id } });
       expect(inv).toMatchObject({ role: "OWNER", status: "SENT", email: "onay@basvuru.test", fullName: "Papatya Er" });
       expect(outbox.some((m) => m.to === "onay@basvuru.test" && /davet\?token=/.test(m.text))).toBe(true);
@@ -257,6 +257,38 @@ describe("Deneme başvurusu (kayıt kapalıyken): başvuru → doğrulama → Ow
     it("bilinmeyen başvuru 404", async () => {
       await admin.get("/platform/trial-applications/00000000-0000-4000-8000-000000000000").expect(404);
       await admin.post("/platform/trial-applications/00000000-0000-4000-8000-000000000000/reject").send({ reason: "yok" }).expect(404);
+    });
+  });
+
+  describe("kaynak takibi (reklam ölçümü)", () => {
+    it("utm / fbclid varlığı / yönlendiren alan adı kaydedilir, Owner listesinde ve denetimde görünür", async () => {
+      const id = await pendingApplication({
+        email: "reklam@basvuru.test",
+        source: { utmSource: "meta", utmMedium: "paid_social", utmCampaign: "reels_10gun", utmContent: "video30", fbclidPresent: true, referrerHost: "L.Instagram.com", landingPath: "/ucretsiz-deneme?fbclid=abc#x" },
+      });
+      const row = await su.trialApplication.findUniqueOrThrow({ where: { id } });
+      expect(row).toMatchObject({ utmSource: "meta", utmMedium: "paid_social", utmCampaign: "reels_10gun", utmContent: "video30", fbclidPresent: true, referrerHost: "l.instagram.com", landingPath: "/ucretsiz-deneme" });
+      const detail = await admin.get(`/platform/trial-applications/${id}`).expect(200);
+      expect(detail.body).toMatchObject({ utmSource: "meta", fbclidPresent: true, referrerHost: "l.instagram.com" });
+      const audit = await su.auditLog.findFirstOrThrow({ where: { entityId: id, action: "trial_application.submitted" } });
+      expect(audit.metadata).toMatchObject({ utmSource: "meta", utmCampaign: "reels_10gun", fbclid: true, referrerHost: "l.instagram.com" });
+    });
+
+    it("kaynaksız başvuru eskisi gibi çalışır; alanlar boş kalır", async () => {
+      const id = await pendingApplication({ email: "kaynaksiz@basvuru.test" });
+      expect(await su.trialApplication.findUniqueOrThrow({ where: { id } })).toMatchObject({ utmSource: null, utmMedium: null, utmCampaign: null, utmContent: null, fbclidPresent: null, referrerHost: null, landingPath: null });
+    });
+
+    it("geçersiz kaynak başvuruyu engellemez: uzun değer kısaltılır, e-posta benzeri/geçersiz değer saklanmaz", async () => {
+      const id = await pendingApplication({
+        email: "gecersiz@basvuru.test",
+        source: { utmSource: "x".repeat(500), utmMedium: "kisi@ornek.com", utmCampaign: 42, fbclidPresent: "evet", referrerHost: "kötü host/yol", landingPath: "https://baska.site/x" },
+      });
+      const row = await su.trialApplication.findUniqueOrThrow({ where: { id } });
+      expect(row.utmSource).toBe("x".repeat(100));
+      expect(row).toMatchObject({ utmMedium: null, utmCampaign: null, fbclidPresent: null, referrerHost: null, landingPath: null });
+      await http().post("/auth/trial-applications").send(form({ email: "dizi@basvuru.test", source: ["meta"] })).expect(202);
+      await http().post("/auth/trial-applications").send(form({ email: "metin@basvuru.test", source: "meta" })).expect(202);
     });
   });
 });

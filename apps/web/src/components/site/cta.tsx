@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button-variants";
 
-export function TrialCta({ title = "Salonunuzu 14 gün ücretsiz deneyin" }: { title?: string }) {
+export function TrialCta({ title = "Salonunuzu 7 gün ücretsiz deneyin" }: { title?: string }) {
   return (
     <section className="bg-ink py-14 text-white" aria-labelledby="cta-baslik">
       <div className="mx-auto flex max-w-6xl flex-col items-start gap-5 px-5 md:flex-row md:items-center md:justify-between">
@@ -10,7 +10,7 @@ export function TrialCta({ title = "Salonunuzu 14 gün ücretsiz deneyin" }: { t
           <p className="mt-2 text-white/75">Kredi kartı gerekmez. Deneme bitince verileriniz silinmez.</p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Link href="/ucretsiz-deneme" className={buttonVariants({ size: "lg" })}>14 Gün Ücretsiz Dene</Link>
+          <Link href="/ucretsiz-deneme" className={buttonVariants({ size: "lg" })}>7 Gün Ücretsiz Dene</Link>
           <Link href="/giris" className={buttonVariants({ size: "lg", variant: "outline", className: "border-white/40 bg-transparent text-white hover:bg-white/10" })}>Giriş Yap</Link>
         </div>
       </div>

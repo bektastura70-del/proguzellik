@@ -1,9 +1,9 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { TenantInfo } from "../common/decorators";
 import { zonedTime } from "../common/time";
-import { loadEnv, webPushMode } from "../config/env";
+import { inviteDeliveryEnabled, loadEnv } from "../config/env";
 import { PrismaService } from "../prisma/prisma.service";
-import { effectivePwa } from "./pwa-settings";
+import { effectivePwa, staffPushOn } from "./pwa-settings";
 
 const DESK = ["OWNER", "MANAGER", "RECEPTION"];
 
@@ -21,8 +21,29 @@ export class BusinessPwaService {
       customerBookingEnabled: pwa.customerBookingEnabled,
       webPushEnabled: pwa.webPushEnabled,
       customerSessionTrackingEnabled: pwa.customerSessionTrackingEnabled,
-      pushAvailable: pwa.businessPwaEnabled && pwa.webPushEnabled && webPushMode(loadEnv()) !== "off",
-      vapidPublicKey: pwa.businessPwaEnabled && pwa.webPushEnabled && webPushMode(loadEnv()) !== "off" ? (loadEnv().VAPID_PUBLIC_KEY ?? null) : null,
+      // Personel telefon bildirimi tüm işletmelerde (pilot bayrağından bağımsız).
+      pushAvailable: staffPushOn(),
+      vapidPublicKey: staffPushOn() ? (loadEnv().VAPID_PUBLIC_KEY ?? null) : null,
+    };
+  }
+
+  /**
+   * Yeni randevu bildirimlerinin hangi yollardan geldiği (paneldeki uyarı kartı için).
+   * WhatsApp bağlı değilse müşteriye WhatsApp onayı gitmez; işletmeye e-posta ve panel bildirimi her durumda gelir.
+   */
+  async alertChannels(t: TenantInfo) {
+    const db = this.prisma.platform;
+    const [tenant, wa, me] = await Promise.all([
+      db.tenant.findUniqueOrThrow({ where: { id: t.tenantId }, select: { plan: { select: { features: true } } } }),
+      db.channelConnection.findUnique({ where: { tenantId_channel: { tenantId: t.tenantId, channel: "WHATSAPP" } }, select: { status: true } }),
+      db.user.findUnique({ where: { id: t.userId }, select: { email: true } }),
+    ]);
+    const pushAvailable = staffPushOn();
+    return {
+      email: { enabled: inviteDeliveryEnabled(loadEnv()), to: me?.email ?? null },
+      inApp: true,
+      push: { available: pushAvailable },
+      whatsapp: { inPlan: tenant.plan.features.includes("WHATSAPP"), connected: wa?.status === "CONNECTED" },
     };
   }
 
@@ -79,7 +100,10 @@ export class BusinessPwaService {
     });
   }
 
-  /** Onay bekleyen yeni randevular (gelecekteki BOOKED). Personel yalnız kendisine atananları görür. */
+  /**
+   * Onay bekleyen yeni randevular (gelecekteki BOOKED). Personel yalnız kendisine atananları görür.
+   * Uygulama dışında aynı liste her işletmede GET /appointments/pending ile gelir.
+   */
   async pending(t: TenantInfo) {
     await this.requireBusinessPwa(t);
     return this.prisma.withTenant(t, async (tx) => {

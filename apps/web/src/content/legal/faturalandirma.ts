@@ -34,7 +34,7 @@ Kullanıcının kayıtlı e-posta adresini güncel tutması kendi sorumluluğund
 
 ## 4. Vergiler
 
-Abonelik fiyatları, aksi açıkça belirtilmediği sürece KDV hariçtir.
+Abonelik fiyatları, aksi açıkça belirtilmediği sürece KDV dahildir.
 
 Uygulanacak KDV ve toplam ödeme tutarı, satın alma işlemi tamamlanmadan önce gösterilir.
 

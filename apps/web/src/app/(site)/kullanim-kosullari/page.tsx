@@ -1,5 +1,6 @@
 import { LegalImprint, LegalPage } from "@/components/legal";
 import { LegalMarkdown } from "@/components/legal-markdown";
+import { PRICE_TERMS_DATES } from "@/content/legal/meta";
 import { TERMS_BODY, TERMS_TITLE } from "@/content/legal/kullanim-kosullari";
 
 /** Künye (adres, vergi bilgisi) Şirket ayarları'ndan her istekte okunur. */
@@ -8,7 +9,7 @@ export const metadata = { title: TERMS_TITLE, alternates: { canonical: "/kullani
 
 export default function Terms() {
   return (
-    <LegalPage title={TERMS_TITLE} imprint={<LegalImprint />}>
+    <LegalPage title={TERMS_TITLE} imprint={<LegalImprint dates={PRICE_TERMS_DATES} />}>
       <LegalMarkdown source={TERMS_BODY} />
       <h2>İlgili belgeler</h2>
       <ul>

@@ -10,6 +10,8 @@ import { toZoned } from "../../common/time";
 import { appUrl, loadEnv } from "../../config/env";
 import { PrismaService, Tx } from "../../prisma/prisma.service";
 import { phoneCandidates } from "../inbox.service";
+import { isBsuid } from "../meta.gateway";
+import { fullAddress } from "../../directory/address";
 
 const MAX_DAYS_AHEAD = 60;
 const MAX_SLOTS = 12;
@@ -69,33 +71,35 @@ export const TOOL_DEFS = [
   },
   {
     name: "bos_saatler",
-    description: "Bir hizmet için belirli bir gündeki boş randevu saatleri (salon saat diliminde). Randevu önermeden önce mutlaka kullan.",
+    description:
+      "Bir hizmet için belirli bir gündeki boş randevu saatleri (salon saat diliminde). Randevu önermeden önce mutlaka kullan. Hizmeti ADIYLA ver (hizmetler aracındaki ad); kimlik gerekmez.",
     input_schema: {
       type: "object" as const,
       properties: {
-        hizmetId: { type: "string", description: "hizmetler aracındaki kimlik" },
+        hizmet: { type: "string", description: "Hizmetin adı (hizmetler aracındaki gibi)" },
         tarih: { type: "string", description: "YYYY-AA-GG" },
-        personelId: { type: "string", description: "İsteğe bağlı; müşteri belirli bir personel isterse" },
+        personel: { type: "string", description: "İsteğe bağlı; müşteri belirli bir personel isterse adı" },
       },
-      required: ["hizmetId", "tarih"],
+      required: ["hizmet", "tarih"],
       additionalProperties: false,
     },
   },
   {
     name: "randevu_hazirla",
     description:
-      "Müşteri bir saat seçip ad-soyad (Instagram'da ayrıca cep telefonu) verdikten sonra randevuyu HAZIRLAR, henüz oluşturmaz. Dönen özeti ve KVKK aydınlatma bağlantısını müşteriye gösterip açık onay iste.",
+      "Müşteri bir saat seçip ad-soyad (Instagram'da ayrıca cep telefonu) verdikten sonra randevuyu HAZIRLAR, henüz oluşturmaz. Önceki araç sonuçları sonraki mesajlarda görünmez: hizmeti ADIYLA, günü ve saati konuşmada geçtiği şekliyle ver; kimlikleri sunucu bulur. Dönen özeti ve KVKK aydınlatma bağlantısını müşteriye gösterip açık onay iste.",
     input_schema: {
       type: "object" as const,
       properties: {
-        hizmetId: { type: "string" },
-        baslangic: { type: "string", description: "bos_saatler sonucundaki baslangicIso değeri" },
-        personelId: { type: "string", description: "bos_saatler sonucundaki personelId" },
+        hizmet: { type: "string", description: "Hizmetin adı" },
+        tarih: { type: "string", description: "YYYY-AA-GG" },
+        saat: { type: "string", description: "SS:DD (salon saati), örn. 14:30" },
+        personel: { type: "string", description: "İsteğe bağlı: müşterinin istediği ya da bos_saatler'de önerdiğin personelin adı" },
         ad: { type: "string" },
         soyad: { type: "string" },
-        telefon: { type: "string", description: "Yalnızca Instagram'da gerekli: 05xx xxx xx xx" },
+        telefon: { type: "string", description: "Instagram'da ve araç telefon isterse gerekli: 05xx xxx xx xx" },
       },
-      required: ["hizmetId", "baslangic", "personelId", "ad", "soyad"],
+      required: ["hizmet", "tarih", "saat", "ad", "soyad"],
       additionalProperties: false,
     },
   },
@@ -122,16 +126,36 @@ export const TOOL_DEFS = [
   },
 ];
 
-const slotsInput = z.object({ hizmetId: z.string().uuid(), tarih: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), personelId: z.string().uuid().optional() });
-const prepareInput = z.object({
-  hizmetId: z.string().uuid(),
-  baslangic: z.string().datetime({ offset: true }),
-  personelId: z.string().uuid(),
-  ad: z.string().trim().min(2).max(60),
-  soyad: z.string().trim().min(1).max(60),
-  telefon: z.string().trim().optional(),
-});
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const withService = (o: { hizmetId?: string; hizmet?: string }) => !!(o.hizmetId || o.hizmet?.trim());
+const slotsInput = z
+  .object({
+    hizmetId: z.string().uuid().optional(),
+    hizmet: z.string().trim().min(2).max(100).optional(),
+    tarih: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    personelId: z.string().uuid().optional(),
+    personel: z.string().trim().min(2).max(100).optional(),
+  })
+  .refine(withService, { message: "hizmet (ad) ya da hizmetId gerekli" });
+const prepareInput = z
+  .object({
+    hizmetId: z.string().uuid().optional(),
+    hizmet: z.string().trim().min(2).max(100).optional(),
+    tarih: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    saat: z.string().regex(HHMM, "saat SS:DD biçiminde olmalı").optional(),
+    baslangic: z.string().datetime({ offset: true }).optional(),
+    personelId: z.string().uuid().optional(),
+    personel: z.string().trim().min(2).max(100).optional(),
+    ad: z.string().trim().min(2).max(60),
+    soyad: z.string().trim().min(1).max(60),
+    telefon: z.string().trim().optional(),
+  })
+  .refine(withService, { message: "hizmet (ad) ya da hizmetId gerekli" })
+  .refine((o) => !!o.baslangic || (!!o.tarih && !!o.saat), { message: "tarih ve saat gerekli" });
 const handoffInput = z.object({ neden: z.string().trim().min(2).max(300) });
+
+/** WhatsApp'ta numara Meta'dan doğrulanmış gelir; kullanıcı adı açmış kişide (BSUID) numara gelmez. */
+const waPhoneKnown = (c: { channel: string; externalUserId: string }) => c.channel === "WHATSAPP" && !isBsuid(c.externalUserId);
 
 /** Türkiye cep telefonu: 05xxxxxxxxx biçimine getirir; geçersizse null. */
 export function normalizeMobile(v: string) {
@@ -192,14 +216,15 @@ export class ChatTools {
 
   private async salon(c: ChatContext) {
     return this.tx(c, async (tx) => {
-      const t = await tx.tenant.findUniqueOrThrow({ where: { id: c.tenantId }, select: { name: true, address: true, phone: true, timezone: true } });
+      const t = await tx.tenant.findUniqueOrThrow({ where: { id: c.tenantId }, select: { name: true, address: true, neighborhood: true, phone: true, timezone: true } });
+      const loc = await tx.salonListing.findUnique({ where: { tenantId: c.tenantId }, select: { provinceCode: true, districtCode: true } });
       const hours = await tx.workingHour.findMany({ where: { staff: { isActive: true } }, select: { weekday: true, startMin: true, endMin: true } });
       const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
       const week = [1, 2, 3, 4, 5, 6, 0].map((d) => {
         const h = hours.filter((x) => x.weekday === d);
         return { gun: DAY[d], saat: h.length ? `${fmt(Math.min(...h.map((x) => x.startMin)))}–${fmt(Math.max(...h.map((x) => x.endMin)))}` : "Kapalı" };
       });
-      return { ad: t.name, adres: t.address, telefon: t.phone, saatDilimi: t.timezone, calismaSaatleri: week };
+      return { ad: t.name, adres: fullAddress(t.address, t.neighborhood, loc), telefon: t.phone, saatDilimi: t.timezone, calismaSaatleri: week };
     });
   }
 
@@ -215,14 +240,33 @@ export class ChatTools {
     );
   }
 
+  /** Hizmeti kimlikle ya da adla bulur; ad belirsizse ya da yoksa modele seçenekleri verir. */
+  private async resolveService(tx: Tx, hizmetId?: string, hizmet?: string): Promise<{ ok: true; service: { id: string; name: string; price: Prisma.Decimal; durationMin: number } } | { ok: false; error: string }> {
+    const rows = await tx.service.findMany({ where: { isActive: true, onlineBookable: true }, orderBy: { name: "asc" }, select: { id: true, name: true, price: true, durationMin: true } });
+    if (hizmetId) {
+      const hit = rows.find((r) => r.id === hizmetId);
+      return hit ? { ok: true, service: hit } : { ok: false, error: "Hizmet bulunamadı" };
+    }
+    const q = (hizmet ?? "").toLocaleLowerCase("tr-TR").trim();
+    const norm = (v: string) => v.toLocaleLowerCase("tr-TR");
+    const exact = rows.filter((r) => norm(r.name) === q);
+    const loose = exact.length ? exact : rows.filter((r) => norm(r.name).includes(q) || q.includes(norm(r.name)));
+    if (loose.length === 1) return { ok: true, service: loose[0] };
+    const names = (loose.length ? loose : rows).map((r) => r.name).join(", ");
+    return { ok: false, error: loose.length ? `Birden fazla hizmet eşleşti: ${names}. Hangisi olduğunu müşteriye sor` : `Hizmet bulunamadı. Hizmetler: ${names}` };
+  }
+
   private async slots(c: ChatContext, b: z.infer<typeof slotsInput>) {
     const day = new Date(`${b.tarih}T00:00:00Z`).getTime();
     if (day > Date.now() + MAX_DAYS_AHEAD * 86_400_000) return { ok: false, error: `En fazla ${MAX_DAYS_AHEAD} gün sonrası için randevu verilebilir` };
     return this.tx(c, async (tx) => {
       const tz = (await tx.tenant.findUniqueOrThrow({ where: { id: c.tenantId }, select: { timezone: true } })).timezone;
-      const slots = await this.availability.slots(tx, { tenantId: c.tenantId, date: b.tarih, serviceId: b.hizmetId, staffId: b.personelId, onlineOnly: true });
+      const svc = await this.resolveService(tx, b.hizmetId, b.hizmet);
+      if (!svc.ok) return svc;
+      const slots = await this.availability.slots(tx, { tenantId: c.tenantId, date: b.tarih, serviceId: svc.service.id, staffId: b.personelId, onlineOnly: true });
       const min = Date.now() + 60 * 60_000;
-      const list = slots.filter((s) => new Date(s.startsAt).getTime() >= min);
+      const who = b.personel?.toLocaleLowerCase("tr-TR");
+      const list = slots.filter((s) => new Date(s.startsAt).getTime() >= min && (!who || s.staffName.toLocaleLowerCase("tr-TR").includes(who)));
       // Aynı saatte birden çok personel varsa ilk uygun olan önerilir.
       const seen = new Set<string>();
       const uniq = list.filter((s) => (seen.has(s.startsAt) ? false : (seen.add(s.startsAt), true))).slice(0, MAX_SLOTS);
@@ -230,6 +274,7 @@ export class ChatTools {
         ok: true,
         data: {
           tarih: b.tarih,
+          hizmet: svc.service.name,
           saatler: uniq.map((s) => {
             const m = toZoned(new Date(s.startsAt), tz).minutes;
             return { saat: `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, baslangicIso: s.startsAt, personelId: s.staffId, personel: s.staffName };
@@ -241,15 +286,25 @@ export class ChatTools {
   }
 
   private async prepare(c: ChatContext, b: z.infer<typeof prepareInput>) {
-    const phone = c.channel === "WHATSAPP" ? normalizeMobile(c.externalUserId) : b.telefon ? normalizeMobile(b.telefon) : null;
-    if (!phone) return { ok: false, error: c.channel === "INSTAGRAM" ? "Geçerli bir cep telefonu (05xx...) iste" : "Telefon numarası doğrulanamadı; personele devret" };
+    const phone = waPhoneKnown(c) ? normalizeMobile(c.externalUserId) : b.telefon ? normalizeMobile(b.telefon) : null;
+    if (!phone) return { ok: false, error: waPhoneKnown(c) ? "Telefon numarası doğrulanamadı; personele devret" : "Geçerli bir cep telefonu (05xx...) iste" };
     return this.tx(c, async (tx) => {
       const tz = (await tx.tenant.findUniqueOrThrow({ where: { id: c.tenantId }, select: { timezone: true, name: true } }));
-      const service = await tx.service.findUnique({ where: { id: b.hizmetId } });
-      if (!service || !service.isActive || !service.onlineBookable) return { ok: false, error: "Hizmet bulunamadı" };
-      const local = toZoned(new Date(b.baslangic), tz.timezone);
-      const slots = await this.availability.slots(tx, { tenantId: c.tenantId, date: local.date, serviceId: service.id, staffId: b.personelId, onlineOnly: true });
-      const slot = slots.find((s) => s.startsAt === new Date(b.baslangic).toISOString());
+      const svc = await this.resolveService(tx, b.hizmetId, b.hizmet);
+      if (!svc.ok) return svc;
+      const service = svc.service;
+      const who = b.personel?.toLocaleLowerCase("tr-TR");
+      let slot: { startsAt: string; staffId: string; staffName: string } | undefined;
+      if (b.baslangic) {
+        const local = toZoned(new Date(b.baslangic), tz.timezone);
+        const slots = await this.availability.slots(tx, { tenantId: c.tenantId, date: local.date, serviceId: service.id, staffId: b.personelId, onlineOnly: true });
+        slot = slots.find((s) => s.startsAt === new Date(b.baslangic!).toISOString());
+      } else {
+        // Saat, salon saat diliminde "SS:DD" olarak verilir; sunucu o günün boş saatlerinden eşleşeni bulur.
+        const [hh, mm] = b.saat!.split(":").map(Number);
+        const slots = await this.availability.slots(tx, { tenantId: c.tenantId, date: b.tarih!, serviceId: service.id, staffId: b.personelId, onlineOnly: true });
+        slot = slots.find((s) => toZoned(new Date(s.startsAt), tz.timezone).minutes === hh * 60 + mm && (!who || s.staffName.toLocaleLowerCase("tr-TR").includes(who)));
+      }
       if (!slot || new Date(slot.startsAt).getTime() < Date.now() + 60 * 60_000) return { ok: false, error: "Bu saat artık müsait değil; bos_saatler ile yeniden bak" };
       const pending: PendingBooking = { serviceId: service.id, staffId: slot.staffId, startsAt: slot.startsAt, firstName: b.ad, lastName: b.soyad, phone, createdAt: new Date().toISOString() };
       await tx.conversation.update({ where: { id: c.conversationId }, data: { state: { pending } as unknown as Prisma.InputJsonValue } });
@@ -279,7 +334,19 @@ export class ChatTools {
       }
       let customer = conv.customerId ? await tx.customer.findUnique({ where: { id: conv.customerId } }) : null;
       if (customer?.anonymizedAt) customer = null;
-      customer ??= await tx.customer.findFirst({ where: { phone: { in: phoneCandidates(p.phone) }, anonymizedAt: null } });
+      if (!customer) {
+        const byPhone = await tx.customer.findFirst({ where: { phone: { in: phoneCandidates(p.phone) }, anonymizedAt: null } });
+        // Instagram'da ve numarası görünmeyen WhatsApp kullanıcısında numarayı müşteri yazar ve doğrulanmaz:
+        // var olan bir kayda otomatik bağlanmaz, personel doğrular.
+        if (byPhone && !waPhoneKnown(c)) {
+          return {
+            ok: false,
+            handoff: "Müşterinin yazdığı telefon numarası kayıtlı bir müşteriye ait; kimlik doğrulanmadan randevu oluşturulmadı",
+            error: "Bu numara için randevuyu ekibimiz onaylayacak; müşteriye ekibin kısa sürede dönüş yapacağını söyle",
+          } as ToolResult;
+        }
+        customer = byPhone;
+      }
       if (!customer) {
         await assertUsageLimit(tx, c.tenantId, "customer");
         customer = await tx.customer.create({

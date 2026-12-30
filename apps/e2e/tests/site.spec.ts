@@ -21,16 +21,17 @@ const PAGES = [
   ["/sorumluluk-sinirlari", /Sorumluluk Sınırları ve Hizmet Güvenceleri/],
   ["/mesafeli-satis-sozlesmesi", /Mesafeli Satış Sözleşmesi/],
   ["/teslimat-ve-iade-sartlari", /Teslimat ve İade Şartları/],
+  ["/on-bilgilendirme-formu", /Ön Bilgilendirme Formu/],
 ] as const;
 
 test.describe("Tanıtım sitesi", () => {
   for (const [path, h1] of PAGES) {
-    test(`${path}: başlık, Giriş Yap ve 14 Gün Ücretsiz Dene görünür`, async ({ page }) => {
+    test(`${path}: başlık, Giriş Yap ve 7 Gün Ücretsiz Dene görünür`, async ({ page }) => {
       const res = await page.goto(path);
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(h1);
       const header = page.getByRole("banner");
-      await expect(header.getByRole("link", { name: "14 Gün Ücretsiz Dene" })).toBeVisible();
+      await expect(header.getByRole("link", { name: "7 Gün Ücretsiz Dene" })).toBeVisible();
       expect(await page.title()).toMatch(/ProGüzellik/);
       expect(await page.locator('meta[name="description"]').getAttribute("content")).toBeTruthy();
       // Doğrulanmamış iddialar yok
@@ -55,7 +56,7 @@ test.describe("Tanıtım sitesi", () => {
           await expect(card).toContainText("Fiyat yakında");
           await expect(card).not.toContainText("₺");
         } else {
-          await expect(card).toContainText(`%${Number(p.vatRate).toLocaleString("tr-TR")} KDV eklenir`);
+          await expect(card).toContainText(`%${Number(p.vatRate).toLocaleString("tr-TR")} KDV dahildir`);
         }
       }
       // Eski demo tutarları hiçbir koşulda görünmez
@@ -76,7 +77,7 @@ test.describe("Tanıtım sitesi", () => {
     await expect(page.getByRole("link", { name: "Aylık satın al" })).toHaveCount(0);
     await page.goto("/satin-al?paket=PROFESSIONAL");
     await expect(page.getByTestId("purchase-closed")).toBeVisible();
-    await expect(page.getByRole("link", { name: "14 gün ücretsiz dene" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "7 gün ücretsiz dene" })).toBeVisible();
     // Doğrudan API çağrısı da reddedilir (işletme/kullanıcı açılmaz)
     const r = await request.post("/api/p/purchase", { data: { email: "x@test.local" } });
     expect([400, 403, 503]).toContain(r.status());
@@ -112,14 +113,14 @@ test.describe("Tanıtım sitesi", () => {
   });
 
   test("iyzico kriterleri: mesafeli satış ve teslimat/iade sayfaları, footer'da ödeme logoları", async ({ page }) => {
-    for (const path of ["/mesafeli-satis-sozlesmesi", "/teslimat-ve-iade-sartlari"]) {
+    for (const path of ["/mesafeli-satis-sozlesmesi", "/teslimat-ve-iade-sartlari", "/on-bilgilendirme-formu"]) {
       await page.goto(path);
       const main = page.locator("main");
       await expect(main, path).not.toContainText(/\[[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜa-zçğıöşü ]{3,}\]/);
       await expect(main, path).not.toContainText(/Yayın öncesi not|sözleşme taslağıdır|Bu metin bir şablondur/);
       const imprint = page.getByTestId("legal-imprint");
       await expect(imprint).toContainText("BEKTAŞ TURA REKLAM MEDYA VE BİLGİ TEKNOLOJİLERİ LİMİTED ŞİRKETİ");
-      await expect(imprint).toContainText(/Yürürlük Tarihi\s*07\.11\.2026/);
+      await expect(imprint).toContainText(/Yürürlük Tarihi\s*20\.11\.2026/);
       await expect(imprint).toContainText("MERSİS Numarası");
       const logos = page.getByTestId("payment-logos");
       await expect(logos).toBeVisible();
@@ -147,12 +148,16 @@ test.describe("Tanıtım sitesi", () => {
       await expect(imprint).toContainText("BEKTAŞ TURA REKLAM MEDYA VE BİLGİ TEKNOLOJİLERİ LİMİTED ŞİRKETİ");
       await expect(imprint).toContainText("info@proguzellik.com");
       await expect(imprint).toContainText(/Yürürlük Tarihi\s*04\.11\.2026/);
-      await expect(imprint).toContainText(/Son Güncelleme Tarihi\s*04\.11\.2026/);
-      await expect(imprint).toContainText(/Belge Sürümü\s*1\.0/);
+      // Fiyat cümlesi değişen iki belge 1.2 (KDV dahil fiyatlar, 30.12.2026)
+      const priceDoc = ["/kullanim-kosullari", "/faturalandirma-politikasi"].includes(path);
+      await expect(imprint).toContainText(priceDoc ? /Son Güncelleme Tarihi\s*30\.12\.2026/ : /Son Güncelleme Tarihi\s*20\.11\.2026/);
+      await expect(imprint).toContainText(priceDoc ? /Belge Sürümü\s*1\.2/ : /Belge Sürümü\s*1\.1/);
       if (site.company.address) await expect(imprint).toContainText("Şirket Adresi");
     }
     await page.goto("/kvkk");
-    await expect(page.getByRole("table").first()).toContainText("Anthropic");
+    await expect(page.getByRole("table").first()).toContainText("OpenAI");
+    await expect(page.getByRole("table").first()).toContainText("iyzico");
+    await expect(page.locator("main")).not.toContainText("Anthropic");
     // Deneme başvurusu notu: kodda uygulanan saklama süreleriyle aynı (48 saat / 30 gün)
     await expect(page.getByTestId("legal-note")).toContainText("Ücretsiz deneme başvuruları");
     await expect(page.getByTestId("legal-note")).toContainText("48 saat");
@@ -163,7 +168,8 @@ test.describe("Tanıtım sitesi", () => {
     await page.goto("/gizlilik");
     await expect(page).toHaveURL(/\/gizlilik-politikasi$/);
     await expect(page.getByRole("heading", { name: "5. Üçüncü Taraf Hizmet Sağlayıcıları" })).toBeVisible();
-    await expect(page.getByTestId("legal-note")).toContainText("Anthropic");
+    await expect(page.getByTestId("legal-note")).toContainText("OpenAI");
+    await expect(page.locator("main")).not.toContainText("Anthropic");
     await page.goto("/cerez-politikasi");
     await expect(page.getByRole("heading", { name: "3.1. Kesinlikle Gerekli Çerezler" })).toBeVisible();
     await expect(page.getByRole("link", { name: "info@proguzellik.com" }).first()).toHaveAttribute("href", "mailto:info@proguzellik.com");

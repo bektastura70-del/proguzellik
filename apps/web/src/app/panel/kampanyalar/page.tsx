@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useSession } from "@/components/panel/session";
 import { Alert, Badge, Button, Card, Dialog, Field, Input, PageHeader, Spinner, Table, Td, Textarea, useToast } from "@/components/ui";
@@ -23,9 +24,22 @@ function state(c: Campaign) {
 export default function CampaignsPage() {
   const { can, has } = useSession();
   const toast = useToast();
-  const list = useApi<Campaign[]>("/campaigns");
+  const enabled = has("AI_ASSISTANT");
+  const list = useApi<Campaign[]>(enabled ? "/campaigns" : null);
+  // Toplu duyuru sunucuda kapalıysa (MARKETING_MESSAGES) duyuru sütunu ve düğmesi hiç gösterilmez.
+  const settings = useApi<{ broadcastEnabled: boolean }>(enabled ? "/campaigns/settings" : null);
+  const broadcast = settings.data?.broadcastEnabled === true;
   const [edit, setEdit] = useState<Campaign | "new" | null>(null);
   const [send, setSend] = useState<Campaign | null>(null);
+
+  if (!enabled) {
+    return (
+      <>
+        <PageHeader title="Kampanyalar" />
+        <Alert tone="amber">Kampanyalar, yapay zekâ asistanıyla birlikte Akıllı pakette bulunur. <Link href="/panel/abonelik" className="underline">Paketinizi yükseltin</Link>.</Alert>
+      </>
+    );
+  }
 
   return (
     <>
@@ -36,7 +50,7 @@ export default function CampaignsPage() {
       />
       <Card>
         {list.loading && !list.data ? <div className="p-6"><Spinner /></div> : (
-          <Table head={["Kampanya", "Tarih", "Durum", "Duyuru", ""]} empty="Henüz kampanya yok">
+          <Table head={broadcast ? ["Kampanya", "Tarih", "Durum", "Duyuru", ""] : ["Kampanya", "Tarih", "Durum", ""]} empty="Henüz kampanya yok">
             {list.data?.map((c) => {
               const st = state(c);
               const total = Object.values(c.sends).reduce((x, y) => x + y, 0);
@@ -45,10 +59,10 @@ export default function CampaignsPage() {
                   <Td><p className="font-medium">{c.title}</p><p className="max-w-md text-xs text-neutral-500">{c.description}</p></Td>
                   <Td className="text-xs">{c.startsAt ? dateTimeTr(c.startsAt) : "Hemen"} – {c.endsAt ? dateTimeTr(c.endsAt) : "Süresiz"}</Td>
                   <Td><Badge tone={st.tone}>{st.label}</Badge></Td>
-                  <Td className="text-xs">{total ? `${total} mesaj (${c.sends.SENT ?? 0} gönderildi, ${c.sends.SKIPPED ?? 0} atlandı)` : "—"}</Td>
+                  {broadcast && <Td className="text-xs">{total ? `${total} mesaj (${c.sends.SENT ?? 0} gönderildi, ${c.sends.SKIPPED ?? 0} atlandı)` : "—"}</Td>}
                   <Td className="space-x-2 text-right">
                     {can("OWNER", "MANAGER") && <Button size="sm" variant="outline" onClick={() => setEdit(c)}>Düzenle</Button>}
-                    {can("OWNER") && has("WHATSAPP") && st.label === "Yayında" && <Button size="sm" variant="secondary" onClick={() => setSend(c)}>WhatsApp duyurusu</Button>}
+                    {broadcast && can("OWNER") && has("WHATSAPP") && st.label === "Yayında" && <Button size="sm" variant="secondary" onClick={() => setSend(c)}>WhatsApp duyurusu</Button>}
                   </Td>
                 </tr>
               );
@@ -83,9 +97,11 @@ export default function CampaignsPage() {
         )}
       </Dialog>
 
-      <Dialog open={!!send} onClose={() => setSend(null)} title="WhatsApp kampanya duyurusu">
-        {send && <Broadcast c={send} onDone={() => { setSend(null); void list.reload(); }} />}
-      </Dialog>
+      {broadcast && (
+        <Dialog open={!!send} onClose={() => setSend(null)} title="WhatsApp kampanya duyurusu">
+          {send && <Broadcast c={send} onDone={() => { setSend(null); void list.reload(); }} />}
+        </Dialog>
+      )}
     </>
   );
 }

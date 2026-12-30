@@ -19,14 +19,14 @@ const MAX_FAILED_ACCOUNT = 30;
 const MAX_FAILED_MFA = 5;
 const LOCK_MINUTES = 15;
 const LOCK_MS = LOCK_MINUTES * 60_000;
-const TRIAL_DAYS = 14;
+const TRIAL_DAYS = 7;
 const RESET_MINUTES = 30;
 const VERIFY_HOURS = 48;
 /** Ücretsiz deneme doğrulama bağlantısının geçerlilik süresi (saat) */
 export const SIGNUP_HOURS = 24;
 /** Kayıtta gösterilen metinlerin sürümü: metin değişince güncellenir, onay kaydında saklanır. */
-export const KVKK_NOTICE_VERSION = "/kvkk@2026-11-04";
-export const TERMS_VERSION = "/kullanim-kosullari@2026-11-04";
+export const KVKK_NOTICE_VERSION = "/kvkk@2026-11-20";
+export const TERMS_VERSION = "/kullanim-kosullari@2026-11-20";
 export const MARKETING_VERSION = "kayit-formu-ticari-ileti@2026-10-30";
 
 export interface TrialSignupInput { businessName: string; fullName: string; email: string; password: string; phone: string; planCode?: string; marketingConsent?: boolean }
@@ -462,7 +462,7 @@ export class AuthService {
   }
 
   /**
-   * 2. adım: e-posta doğrulanır; kullanıcı, işletme ve 14 günlük deneme bu anda oluşturulur, oturum açılır.
+   * 2. adım: e-posta doğrulanır; kullanıcı, işletme ve 7 günlük deneme bu anda oluşturulur, oturum açılır.
    * Bağlantı tek kullanımlıktır; eşzamanlı isteklerde yalnızca biri hesap açar.
    */
   async confirmTrial(token: string, meta: ClientMeta) {

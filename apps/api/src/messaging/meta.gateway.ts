@@ -11,6 +11,12 @@ export interface WaCreds {
 export interface IgCreds {
   igId: string;
   accessToken: string;
+  /** ProGüzellik uygulamasıyla (Unified Login) bağlandı: istekler graph.facebook.com'a sistem kullanıcısı anahtarıyla gider. */
+  managed?: boolean;
+}
+export interface IgAccount {
+  id: string;
+  username: string | null;
 }
 export interface MetaTemplate {
   name: string;
@@ -46,9 +52,44 @@ export abstract class MetaGateway {
   abstract sendWhatsAppTemplate(c: WaCreds, to: string, template: string, params: string[], language?: string): Promise<{ messageId: string }>;
   abstract sendWhatsAppText(c: WaCreds, to: string, text: string): Promise<{ messageId: string }>;
   abstract sendInstagramText(c: IgCreds, to: string, text: string): Promise<{ messageId: string }>;
+  /* Embedded Signup (ProGüzellik Meta uygulaması). Uç noktalar: developers.facebook.com/docs/whatsapp/embedded-signup */
+  /** Embedded Signup'ın döndüğü kodu (30 sn geçerli) işletme anahtarına çevirir. */
+  abstract exchangeCode(app: MetaAppCreds, code: string): Promise<{ accessToken: string }>;
+  /** WABA'daki numara kimlikleri (tarayıcıdan gelen kimliklerin gerçekten bu hesaba ait olduğunu doğrulamak için). */
+  abstract wabaPhoneNumbers(wabaId: string, accessToken: string): Promise<string[]>;
+  /** Uygulamayı WABA'nın webhook'larına abone eder. */
+  abstract subscribeApp(wabaId: string, accessToken: string): Promise<void>;
+  /** Aboneliği kaldırır (bağlantı kapatılınca). */
+  abstract unsubscribeApp(wabaId: string, accessToken: string): Promise<void>;
+  /** Numarayı Cloud API'ye kaydeder; PIN iki adımlı doğrulama PIN'i olur. */
+  abstract registerPhone(phoneNumberId: string, accessToken: string, pin: string): Promise<void>;
+  /*
+   * "Instagram'ı bağla" (Instagram API with Unified Login). Kod aynı exchangeCode ile anahtara çevrilir; anahtar
+   * salonun işletme portföyüne ait sistem kullanıcısı anahtarıdır.
+   * Belge: developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started
+   */
+  /** Salonun Meta penceresinde paylaştığı Instagram profesyonel hesapları. */
+  abstract instagramAccounts(accessToken: string): Promise<IgAccount[]>;
+  /** Hesabı uygulamanın webhook'larına (messages) abone eder. */
+  abstract subscribeInstagram(igId: string, accessToken: string): Promise<void>;
+  /** Aboneliği kaldırır (bağlantı kapatılınca). */
+  abstract unsubscribeInstagram(igId: string, accessToken: string): Promise<void>;
+}
+
+export interface MetaAppCreds {
+  appId: string;
+  appSecret: string;
 }
 
 /** Türkiye numaralarını E.164 (başında + olmadan) biçimine getirir: 0555… → 90555… */
+/**
+ * WhatsApp işletmeye özel kullanıcı kimliği (BSUID, 2026): kullanıcı adı açan ve numarasını göstermeyen kişilerde
+ * Meta telefon yerine "TR.1234…" (ülke kodu + nokta) biçiminde kimlik gönderir; yanıt "recipient" alanıyla bu kimliğe gider.
+ */
+export const isBsuid = (id: string) => /^[A-Z]{2}\.(ENT\.)?[0-9A-Za-z]+$/.test(id);
+/** Gönderim alanı: telefon için "to", BSUID için "recipient". */
+export const waRecipient = (id: string) => (isBsuid(id) ? { recipient: id } : { to: toE164(id) });
+
 export function toE164(phone: string) {
   const digits = phone.replace(/\D/g, "");
   if (digits.startsWith("90")) return digits;
@@ -78,6 +119,30 @@ export class DisabledMetaGateway extends MetaGateway {
     return this.fail();
   }
   sendInstagramText(_c: IgCreds, _to: string, _text: string) {
+    return this.fail();
+  }
+  exchangeCode(_a: MetaAppCreds, _code: string) {
+    return this.fail();
+  }
+  wabaPhoneNumbers(_w: string, _t: string) {
+    return this.fail();
+  }
+  subscribeApp(_w: string, _t: string) {
+    return this.fail();
+  }
+  unsubscribeApp(_w: string, _t: string) {
+    return this.fail();
+  }
+  registerPhone(_p: string, _t: string, _pin: string) {
+    return this.fail();
+  }
+  instagramAccounts(_t: string) {
+    return this.fail();
+  }
+  subscribeInstagram(_i: string, _t: string) {
+    return this.fail();
+  }
+  unsubscribeInstagram(_i: string, _t: string) {
     return this.fail();
   }
 }
@@ -128,6 +193,49 @@ export class MockMetaGateway extends MetaGateway {
     this.check(c.accessToken);
     return this.push({ kind: "ig_text", from: c.igId, to, text });
   }
+  /** Test: "gecersiz" içeren kod reddedilir; anahtar koddan türetilir. WABA'daki numaralar testte `phones` ile belirlenir. */
+  readonly phones = new Map<string, string[]>();
+  readonly subscribed = new Set<string>();
+  readonly registered = new Map<string, string>();
+  async exchangeCode(_a: MetaAppCreds, code: string) {
+    if (code.includes("gecersiz")) throw new MetaApiError("Kod geçersiz veya süresi dolmuş (test)", 400, 100);
+    return { accessToken: `EAAmock${code}`.padEnd(40, "x") };
+  }
+  async wabaPhoneNumbers(wabaId: string, accessToken: string) {
+    this.check(accessToken);
+    return this.phones.get(wabaId) ?? [];
+  }
+  async subscribeApp(wabaId: string, accessToken: string) {
+    this.check(accessToken);
+    this.subscribed.add(wabaId);
+  }
+  async unsubscribeApp(wabaId: string, accessToken: string) {
+    this.check(accessToken);
+    this.subscribed.delete(wabaId);
+  }
+  async registerPhone(phoneNumberId: string, accessToken: string, pin: string) {
+    this.check(accessToken);
+    this.registered.set(phoneNumberId, pin);
+  }
+  /**
+   * Test: koda göre paylaşılan Instagram hesapları (`igAccounts`, anahtar kodda geçen ifade). Yerel arayüz
+   * denemesi için "yerel-deneme" içeren kod tek bir sahte hesap döner.
+   */
+  readonly igAccounts = new Map<string, IgAccount[]>();
+  readonly igSubscribed = new Set<string>();
+  async instagramAccounts(accessToken: string) {
+    this.check(accessToken);
+    for (const [k, v] of this.igAccounts) if (accessToken.includes(k)) return v;
+    return accessToken.includes("yerel-deneme") ? [{ id: "17841400000000001", username: "deneme_salon" }] : [];
+  }
+  async subscribeInstagram(igId: string, accessToken: string) {
+    this.check(accessToken);
+    this.igSubscribed.add(igId);
+  }
+  async unsubscribeInstagram(igId: string, accessToken: string) {
+    this.check(accessToken);
+    this.igSubscribed.delete(igId);
+  }
 }
 
 type Fetch = typeof fetch;
@@ -135,7 +243,8 @@ type Fetch = typeof fetch;
 /**
  * Gerçek Graph API istemcisi. Uç noktalar Meta belgelerine göre yazıldı; GERÇEK BİR HESAPLA HENÜZ DENENMEDİ.
  *  - WhatsApp Cloud API: graph.facebook.com/{ver}/{phone_number_id}/messages
- *  - Instagram (Instagram Login): graph.instagram.com/{ver}/{ig_id}/messages
+ *  - Instagram (Instagram Login, elle kurulum): graph.instagram.com/{ver}/{ig_id}/messages
+ *  - Instagram (Unified Login, "Instagram'ı bağla"): graph.facebook.com/{ver}/{ig_id}/messages
  */
 @Injectable()
 export class LiveMetaGateway extends MetaGateway {
@@ -175,6 +284,10 @@ export class LiveMetaGateway extends MetaGateway {
   }
 
   async verifyInstagram(c: IgCreds) {
+    if (c.managed) {
+      const r = await this.call<{ id?: string; username?: string }>(this.wa(`${encodeURIComponent(c.igId)}?fields=id,username`), c.accessToken);
+      return { displayName: r.username ? `@${r.username}` : c.igId };
+    }
     const r = await this.call<{ username?: string; user_id?: string }>(this.ig(`me?fields=user_id,username`), c.accessToken);
     if (r.user_id && r.user_id !== c.igId) throw new MetaApiError("Erişim anahtarı girilen Instagram hesabına ait değil", 400);
     return { displayName: r.username ? `@${r.username}` : c.igId };
@@ -201,7 +314,7 @@ export class LiveMetaGateway extends MetaGateway {
 
   sendWhatsAppTemplate(c: WaCreds, to: string, template: string, params: string[], language = "tr") {
     return this.sendWa(c, {
-      to: toE164(to),
+      ...waRecipient(to),
       type: "template",
       template: {
         name: template,
@@ -212,16 +325,58 @@ export class LiveMetaGateway extends MetaGateway {
   }
 
   sendWhatsAppText(c: WaCreds, to: string, text: string) {
-    return this.sendWa(c, { to: toE164(to), type: "text", text: { body: text.slice(0, 4096), preview_url: false } });
+    return this.sendWa(c, { ...waRecipient(to), type: "text", text: { body: text.slice(0, 4096), preview_url: false } });
   }
 
   async sendInstagramText(c: IgCreds, to: string, text: string) {
-    const r = await this.call<{ message_id?: string }>(this.ig(`${encodeURIComponent(c.igId)}/messages`), c.accessToken, {
+    const url = c.managed ? this.wa(`${encodeURIComponent(c.igId)}/messages`) : this.ig(`${encodeURIComponent(c.igId)}/messages`);
+    const r = await this.call<{ message_id?: string }>(url, c.accessToken, {
       method: "POST",
       body: { recipient: { id: to }, message: { text: truncateBytes(text, 1000) } },
     });
     if (!r.message_id) throw new MetaApiError("Meta mesaj kimliği dönmedi");
     return { messageId: r.message_id };
+  }
+
+  async exchangeCode(app: MetaAppCreds, code: string) {
+    const q = new URLSearchParams({ client_id: app.appId, client_secret: app.appSecret, code });
+    // Sır sorgu dizesinde gider (Meta belgesindeki biçim); hata iletisine adres yazılmaz.
+    const res = await this.fetchImpl(this.wa(`oauth/access_token?${q}`), { signal: AbortSignal.timeout(15_000) });
+    const body = (await res.json().catch(() => ({}))) as { access_token?: string; error?: { message?: string; code?: number } };
+    if (!res.ok || body.error || !body.access_token) {
+      throw new MetaApiError(`Meta API hatası (${res.status}): ${body.error?.message ?? "anahtar alınamadı"}`.slice(0, 300), res.status, body.error?.code);
+    }
+    return { accessToken: body.access_token };
+  }
+
+  async wabaPhoneNumbers(wabaId: string, accessToken: string) {
+    const r = await this.call<{ data?: { id: string }[] }>(this.wa(`${encodeURIComponent(wabaId)}/phone_numbers?fields=id&limit=100`), accessToken);
+    return (r.data ?? []).map((p) => p.id);
+  }
+
+  async subscribeApp(wabaId: string, accessToken: string) {
+    await this.call(this.wa(`${encodeURIComponent(wabaId)}/subscribed_apps`), accessToken, { method: "POST" });
+  }
+
+  async unsubscribeApp(wabaId: string, accessToken: string) {
+    await this.call(this.wa(`${encodeURIComponent(wabaId)}/subscribed_apps`), accessToken, { method: "DELETE" });
+  }
+
+  async instagramAccounts(accessToken: string) {
+    const r = await this.call<{ data?: { id: string; username?: string }[] }>(this.wa(`me/assigned_instagram_accounts?fields=id,username&limit=100`), accessToken);
+    return (r.data ?? []).map((a) => ({ id: a.id, username: a.username ?? null }));
+  }
+
+  async subscribeInstagram(igId: string, accessToken: string) {
+    await this.call(this.wa(`${encodeURIComponent(igId)}/subscribed_apps?subscribed_fields=messages`), accessToken, { method: "POST" });
+  }
+
+  async unsubscribeInstagram(igId: string, accessToken: string) {
+    await this.call(this.wa(`${encodeURIComponent(igId)}/subscribed_apps`), accessToken, { method: "DELETE" });
+  }
+
+  async registerPhone(phoneNumberId: string, accessToken: string, pin: string) {
+    await this.call(this.wa(`${encodeURIComponent(phoneNumberId)}/register`), accessToken, { method: "POST", body: { messaging_product: "whatsapp", pin } });
   }
 }
 

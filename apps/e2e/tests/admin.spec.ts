@@ -113,7 +113,7 @@ test.describe("İşletme sahibi modülleri", () => {
     await expectToast(page, "Abonelik etkinleştirildi");
     // Tahsilat KDV dahil (1.000 + %20); abonelik fiyatı kilitlenir
     await expect(page.getByRole("row").filter({ hasText: "Ödendi" }).first()).toContainText("₺1.200,00");
-    await expect(page.getByText(/Abonelik fiyatınız: ₺1\.000,00/)).toBeVisible();
+    await expect(page.getByText(/Abonelik fiyatınız: ₺1\.200,00/)).toBeVisible();
     const sub = await apiGet<{ status: string }>(page, "/subscription");
     expect(sub.status).toBe("ACTIVE");
   });
@@ -184,8 +184,18 @@ test.describe("SaaS sahibi paneli", () => {
     await p2.getByLabel("Parola", { exact: true }).fill("DavetParola2026");
     await p2.getByLabel("Parola (tekrar)").fill("DavetParola2026");
     await p2.getByRole("checkbox").check();
-    await p2.getByRole("button", { name: "Daveti kabul et" }).click();
+    // Panel geç açılırken düğme yeniden etkinleşmez; çift dokunuş ikinci kabul isteği göndermez
+    // (canlıda ikinci istek kullanılmış belirteçle "geçersiz" hatası gösteriyordu, hesap ise açılmıştı).
+    let accepts = 0;
+    p2.on("request", (r) => { if (r.url().includes("/api/auth/accept-invite")) accepts++; });
+    await p2.route(/\/panel/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+    await p2.getByRole("button", { name: "Daveti kabul et" }).dblclick();
+    await expect(p2.getByText("Hesabınız oluşturuldu, panel açılıyor…")).toBeVisible();
+    await expect(p2.getByRole("button", { name: "Panel açılıyor…" })).toBeDisabled();
     await expect(p2).toHaveURL(/\/panel/);
+    await p2.unroute(/\/panel/);
+    expect(accepts).toBe(1);
+    await expect(p2.getByText(/geçersiz veya süresi dolmuş/)).toHaveCount(0);
     await expect(p2.getByText(name).first()).toBeVisible();
     const me = await (await p2.request.get("/api/p/auth/me")).json();
     expect(me.memberships.map((m: { tenant: { name: string } }) => m.tenant.name)).toEqual([name]);
@@ -194,6 +204,7 @@ test.describe("SaaS sahibi paneli", () => {
     const p3 = await ctx3.newPage();
     await p3.goto(path);
     await expect(p3.getByText(/geçersiz veya süresi dolmuş/)).toBeVisible();
+    await expect(p3.getByRole("link", { name: "giriş yapın" })).toHaveAttribute("href", "/giris");
     await ctx3.close();
     await ctx.close();
 
@@ -273,11 +284,11 @@ test.describe("SaaS sahibi paneli", () => {
     await expect(row).toContainText("₺1.250,00");
     await expect(row).toContainText("%20 KDV");
 
-    // Sitede KDV hariç ve oranıyla görünür
+    // Sitede KDV dahil ve oranıyla görünür
     await sp.reload();
-    await expect(card).toContainText("₺1.250,00");
-    await expect(card).toContainText("Yıllık: ₺12.500,00 + KDV");
-    await expect(card).toContainText("Fiyatlara KDV dahil değildir; %20 KDV eklenir.");
+    await expect(card).toContainText("₺1.500,00");
+    await expect(card).toContainText("Yıllık: ₺15.000,00");
+    await expect(card).toContainText("Fiyatlara %20 KDV dahildir.");
 
     // Gizlenince sitede listelenmez
     await row.getByRole("button", { name: "Düzenle" }).click();
@@ -543,7 +554,7 @@ test.describe("SaaS sahibi paneli", () => {
   });
 });
 
-test("ücretsiz deneme: başvuru → e-posta doğrulama → 14 günlük deneme ile panel açılır", async ({ page }) => {
+test("ücretsiz deneme: başvuru → e-posta doğrulama → 7 günlük deneme ile panel açılır", async ({ page }) => {
   const email = `${uniq("kayit").replace(" ", "-")}@proguzellik.local`;
   await page.goto("/kayit?paket=STARTER");
   await expect(page).toHaveURL(/\/ucretsiz-deneme\?paket=STARTER/);
@@ -556,7 +567,7 @@ test("ücretsiz deneme: başvuru → e-posta doğrulama → 14 günlük deneme i
   await page.goto(link);
   await page.getByRole("button", { name: "E-postamı doğrula ve denemeyi başlat" }).click();
   await expect(page).toHaveURL(/\/panel/);
-  await expect(page.getByText(/Deneme sürenizin bitmesine/)).toContainText("14 gün");
+  await expect(page.getByText(/Deneme sürenizin bitmesine/)).toContainText("7 gün");
   await expect(page.getByText("E-posta adresiniz henüz doğrulanmadı.")).toHaveCount(0);
   await login(page, email);
 });

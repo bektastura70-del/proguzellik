@@ -19,8 +19,11 @@ test.describe("Deneme başvurusu", () => {
     const salon = uniq("Başvuru Salon");
     const email = `${uniq("basvuru").replace(" ", "-")}@proguzellik.local`;
 
-    await page.goto("/ucretsiz-deneme");
-    await expect(page.getByRole("heading", { name: "14 gün ücretsiz deneme başvurusu" })).toBeVisible();
+    // Reklam bağlantısıyla gelinir: kaynak (utm + fbclid varlığı) oturum deposuna yazılır, başvuruyla gider
+    await page.goto("/ucretsiz-deneme?utm_source=meta&utm_medium=paid_social&utm_campaign=e2e_reels&fbclid=E2ETEST");
+    await expect(page.getByRole("heading", { name: "7 gün ücretsiz deneme başvurusu" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("pg_basvuru_kaynak"))).toContain('"utmSource":"meta"');
+    expect(await page.evaluate(() => document.cookie)).not.toContain("utm");
     await expect(page.getByTestId("registration-closed")).toHaveCount(0);
     await page.getByLabel("Salon adı").fill(salon);
     await page.getByLabel("Yetkili adı soyadı").fill("Başvuru Sahibi");
@@ -57,14 +60,17 @@ test.describe("Deneme başvurusu", () => {
     await expect(admin.getByTestId("pending-applications")).toBeVisible();
     const row = admin.getByTestId("application-row").filter({ hasText: salon });
     await expect(row).toContainText("Onay bekliyor");
+    await expect(row.getByTestId("application-source")).toHaveText("meta / paid_social");
     await shot(admin, "2-basvurular-sekmesi");
     await row.getByRole("button", { name: "İncele" }).click();
     const dlg = admin.getByRole("dialog");
     await expect(dlg.getByLabel("İşletme adı")).toHaveValue(salon);
     await expect(dlg.getByLabel("Sahip adı soyadı")).toHaveValue("Başvuru Sahibi");
     await expect(dlg.getByLabel("Sahip e-postası")).toHaveValue(email);
-    await expect(dlg.getByLabel("Deneme süresi (gün)")).toHaveValue("14");
+    await expect(dlg.getByLabel("Deneme süresi (gün)")).toHaveValue("7");
     await expect(dlg).toContainText("Öğleden sonra arayın");
+    await expect(dlg.getByTestId("application-source-detail")).toContainText("Kampanya: e2e_reels");
+    expect(sql(`SELECT "utmSource" || ':' || "fbclidPresent" || ':' || "landingPath" FROM "TrialApplication" WHERE email = '${email}'`)).toBe("meta:true:/ucretsiz-deneme");
     await shot(admin, "3-onay-penceresi");
     await dlg.getByRole("button", { name: "Onayla ve davet gönder" }).click();
     await expectToast(admin, /açıldı; sahibine davet e-postası gönderildi/);
@@ -84,6 +90,46 @@ test.describe("Deneme başvurusu", () => {
     await admin.getByRole("tab", { name: "Paketler" }).click();
     await expect(admin.getByRole("heading", { level: 1, name: "Paketler" })).toBeVisible();
     await expect(admin.getByRole("tab", { name: "Paketler" })).toBeHidden();
+    await ctx.close();
+  });
+});
+
+test.describe("Deneme başvurusu: mağaza uygulaması", () => {
+  const app = (v: string) => `Mozilla/5.0 (iPhone) Mobile ProGuzellikApp/${v}`;
+
+  test("1.1.0 sürümünde sayfa kapalı kalır", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: app("1.1.0"), storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await page.goto("/ucretsiz-deneme");
+    await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    await ctx.close();
+  });
+
+  test("1.2.0 sürümünde başvuru açılır; paket, satış kanalı ve site bağlantısı görünmez; fiyat ve satın alma kapalı", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: app("1.2.0"), storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await page.goto("/ucretsiz-deneme");
+    await expect(page).toHaveURL(/\/ucretsiz-deneme$/);
+    await expect(page.getByTestId("demo-contact")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "ProGüzellik ana sayfa" })).toHaveCount(0);
+    await expect(page.getByLabel("İlgilendiğiniz paket (isteğe bağlı)")).toHaveCount(0);
+    if (closed) await expect(page.getByTestId("application-form")).toBeVisible();
+    for (const path of ["/fiyatlar", "/satin-al"]) {
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    }
+    await ctx.close();
+  });
+});
+
+test.describe("Abonelik: mağaza uygulaması", () => {
+  test("1.2.0'da da abonelik ve ödeme sayfaları uygulamada açılmaz", async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone) Mobile ProGuzellikApp/1.2.0", storageState: authFile("owner") });
+    const page = await ctx.newPage();
+    for (const p of ["/panel/abonelik", "/panel/abonelik/odeme?paket=PROFESSIONAL"]) {
+      await page.goto(p);
+      await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    }
     await ctx.close();
   });
 });

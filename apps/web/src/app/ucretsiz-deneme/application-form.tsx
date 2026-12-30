@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { captureAttribution, readAttribution } from "@/lib/attribution";
 import type { PublicPlan } from "./register-form";
 
 /**
@@ -17,6 +18,8 @@ export function ApplicationForm({ plans }: { plans: PublicPlan[] }) {
   const [sent, setSent] = useState<{ email: string; hours: number } | null>(null);
   const wanted = params.get("paket");
   const initial = plans.find((p) => p.code === wanted)?.code ?? "";
+  // Reklam ölçümü: utm_* / fbclid varlığı / yönlendiren alan adı oturum deposuna (çerez yok)
+  useEffect(() => captureAttribution(), []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -41,6 +44,7 @@ export function ApplicationForm({ plans }: { plans: PublicPlan[] }) {
           termsAccepted: f.get("terms") === "on",
           marketingConsent: f.get("marketing") === "on",
           hp: (f.get("pg_hp") as string) || undefined,
+          source: readAttribution(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -60,7 +64,7 @@ export function ApplicationForm({ plans }: { plans: PublicPlan[] }) {
         <p className="mt-2 text-sm text-neutral-700">
           <strong>{sent.email}</strong> adresine bir doğrulama bağlantısı gönderdik. Bağlantıya tıkladığınızda başvurunuz ekibimize iletilir.
         </p>
-        <p className="mt-2 text-sm text-neutral-600">Başvurunuz onaylandığında hesabınızı oluşturmanız için ayrı bir davet e-postası alırsınız; 14 günlük deneme süreniz hesabınız açıldığında başlar.</p>
+        <p className="mt-2 text-sm text-neutral-600">Başvurunuz onaylandığında hesabınızı oluşturmanız için ayrı bir davet e-postası alırsınız; 7 günlük deneme süreniz hesabınız açıldığında başlar.</p>
         <p className="mt-2 text-sm text-neutral-600">Bağlantı {sent.hours} saat geçerlidir. E-posta gelmediyse gereksiz/spam klasörünü kontrol edin.</p>
         <Button variant="outline" className="mt-4" onClick={() => setSent(null)}>Formu yeniden doldur</Button>
       </div>

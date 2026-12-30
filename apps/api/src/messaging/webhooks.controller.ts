@@ -7,6 +7,7 @@ import { Public } from "../common/decorators";
 import { uuidParam } from "../common/zod.pipe";
 import { PrismaService } from "../prisma/prisma.service";
 import { safeEqual } from "../security/crypto";
+import { loadEnv, metaApp } from "../config/env";
 import { openSecret } from "./channels.service";
 import { InboundMessage, InboxService } from "./inbox.service";
 import { InboundSink } from "./inbound-sink";
@@ -16,8 +17,9 @@ const STATUS_MAP = { sent: "SENT", delivered: "DELIVERED", read: "READ", failed:
 /* Meta webhook gövdeleri (yalnızca kullanılan alanlar). Biçimler Meta belgelerinden alındı; gerçek hesapla denenmedi. */
 type WaValue = {
   metadata?: { phone_number_id?: string };
-  contacts?: { wa_id?: string; profile?: { name?: string } }[];
-  messages?: { from: string; id: string; timestamp: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
+  contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+  // from (telefon) kullanıcı adı açmış ve numarası paylaşılmayan kişilerde gelmez; from_user_id (BSUID) 2026'dan beri gelir.
+  messages?: { from?: string; from_user_id?: string; id: string; timestamp: string; type: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
   statuses?: { id: string; status: string; errors?: { title?: string }[] }[];
 };
 type WaBody = { object?: string; entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[] };
@@ -38,9 +40,11 @@ export function parseWhatsApp(body: WaBody, phoneNumberId: string) {
       const v = ch.value;
       if (ch.field !== "messages" || !v || v.metadata?.phone_number_id !== phoneNumberId) continue;
       for (const m of v.messages ?? []) {
-        const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
+        const externalUserId = m.from || m.from_user_id;
+        if (!externalUserId || !m.id) continue;
+        const name = v.contacts?.find((c) => (!!m.from && c.wa_id === m.from) || (!!m.from_user_id && c.user_id === m.from_user_id))?.profile?.name ?? null;
         const text = m.type === "text" ? m.text?.body : m.type === "button" ? m.button?.text : m.type === "interactive" ? (m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title) : undefined;
-        messages.push({ externalUserId: m.from, name, providerMessageId: m.id, text: text ?? NON_TEXT(m.type), isText: !!text, at: new Date(Number(m.timestamp) * 1000 || Date.now()) });
+        messages.push({ externalUserId, userId: m.from && m.from_user_id ? m.from_user_id : undefined, name, providerMessageId: m.id, text: text ?? NON_TEXT(m.type), isText: !!text, at: new Date(Number(m.timestamp) * 1000 || Date.now()) });
       }
       for (const s of v.statuses ?? []) {
         const st = STATUS_MAP[s.status as keyof typeof STATUS_MAP];
@@ -86,6 +90,98 @@ export class MetaWebhooksController {
     private readonly sink: InboundSink,
   ) {}
 
+  /** ProGüzellik uygulamasının ortak webhook doğrulaması (Meta uygulama panelinde girilen belirteç). */
+  @Public()
+  @Get()
+  verifyApp(@Query("hub.mode") mode: string, @Query("hub.verify_token") token: string, @Query("hub.challenge") challenge: string) {
+    const app = metaApp(loadEnv());
+    if (!app) throw new NotFoundException();
+    if (mode !== "subscribe" || !token || !safeEqual(token, app.verifyToken)) throw new ForbiddenException();
+    return String(challenge ?? "");
+  }
+
+  /**
+   * Ortak webhook: Embedded Signup ile bağlanan tüm salonların olayları buraya gelir. İmza uygulama sırrıyla
+   * doğrulanır; her olay numara kimliğine (phone_number_id) göre ilgili salonun bağlantısına yönlendirilir.
+   * Bağlı olmayan numaraların olayları yok sayılır.
+   */
+  @Public()
+  @Post()
+  @HttpCode(200)
+  async receiveApp(@Req() req: RawBodyRequest<Request>, @Headers("x-hub-signature-256") signature?: string) {
+    const app = metaApp(loadEnv());
+    if (!app) throw new NotFoundException();
+    this.checkSignature(req, app.appSecret, signature);
+    if ((req.body as IgBody)?.object === "instagram") return this.receiveInstagram(req.body as IgBody);
+    const body = req.body as WaBody;
+    if (body?.object !== "whatsapp_business_account") return { received: true, stored: 0, updated: 0 };
+    const ids = new Set<string>();
+    for (const e of body.entry ?? []) for (const ch of e.changes ?? []) if (ch.value?.metadata?.phone_number_id) ids.add(ch.value.metadata.phone_number_id);
+    let stored = 0;
+    let updated = 0;
+    for (const phoneId of ids) {
+      const c = await this.prisma.platform.channelConnection.findFirst({ where: { channel: "WHATSAPP", externalId: phoneId, managed: true, status: "CONNECTED" } });
+      if (!c) continue;
+      const r = await this.process(c, body);
+      stored += r.stored;
+      updated += r.updated;
+    }
+    return { received: true, stored, updated };
+  }
+
+  /**
+   * Ortak webhook, Instagram ("Instagram'ı bağla" ile bağlanan hesaplar): her olay entry.id (Instagram profesyonel
+   * hesap kimliği) ile yalnızca o hesabı BAĞLI (CONNECTED) tutan tek salona yönlendirilir. Elle kurulan
+   * Instagram bağlantıları buradan olay almaz (kendi adresleri ve sırları vardır).
+   */
+  private async receiveInstagram(body: IgBody) {
+    const ids = new Set((body.entry ?? []).map((e) => e.id).filter((x): x is string => !!x));
+    let stored = 0;
+    let unmatched = 0;
+    for (const igId of ids) {
+      const rows = await this.prisma.platform.channelConnection.findMany({ where: { channel: "INSTAGRAM", externalId: igId, managed: true, status: "CONNECTED" }, take: 2 });
+      if (rows.length !== 1) {
+        unmatched++;
+        continue;
+      }
+      stored += (await this.process(rows[0], body)).stored;
+    }
+    // Kimlik eşleşmezse (ör. Meta farklı bir kimlik gönderirse) yalnız sayı yazılır; kimlik/mesaj yazılmaz.
+    if (unmatched) this.logger.warn(`Instagram webhook: ${unmatched} hesap kimliği hiçbir bağlantıyla eşleşmedi`);
+    return { received: true, stored, updated: 0 };
+  }
+
+  private checkSignature(req: RawBodyRequest<Request>, secret: string, signature?: string) {
+    const raw = req.rawBody;
+    if (!raw || !signature) throw new ForbiddenException("İmza eksik");
+    const expected = "sha256=" + createHmac("sha256", secret).update(raw).digest("hex");
+    if (!safeEqual(signature, expected)) throw new ForbiddenException("Geçersiz imza");
+  }
+
+  private async process(c: ChannelConnection, body: unknown) {
+    await this.prisma.withTenant({ tenantId: c.tenantId, userId: "" }, (tx) => tx.channelConnection.update({ where: { id: c.id }, data: { lastWebhookAt: new Date() } }));
+    const parsed = c.channel === "WHATSAPP" ? parseWhatsApp(body as WaBody, c.externalId) : parseInstagram(body as IgBody, c.externalId);
+    let stored = 0;
+    // Bir mesajın hatası aynı gövdedeki diğerlerini engellemez; hata yine de döner ki Meta yeniden denesin (tekrarlar kimlikle elenir).
+    let failed: unknown;
+    for (const m of parsed.messages) {
+      try {
+        const r = await this.inbox.ingest(c, m);
+        if (!r) continue;
+        stored++;
+        if (m.isText && !r.optedOut) await this.sink.inbound(c, r.conversation.id, r.message.id);
+      } catch (e) {
+        this.logger.error(`Webhook ${c.channel}: mesaj kaydedilemedi: ${(e as Error).message.slice(0, 200)}`);
+        failed ??= e;
+      }
+    }
+    let updated = 0;
+    for (const s of parsed.statuses) updated += await this.inbox.applyStatus(c.tenantId, s.id, s.status, s.error);
+    if (stored || updated) this.logger.log(`Webhook ${c.channel}: ${stored} yeni mesaj, ${updated} durum`);
+    if (failed) throw failed;
+    return { stored, updated };
+  }
+
   private async connection(id: string) {
     if (!uuidParam.test(id)) throw new NotFoundException();
     const c = await this.prisma.platform.channelConnection.findUnique({ where: { id } });
@@ -114,24 +210,9 @@ export class MetaWebhooksController {
   @HttpCode(200)
   async receive(@Param("id") id: string, @Req() req: RawBodyRequest<Request>, @Headers("x-hub-signature-256") signature?: string) {
     const c = await this.connection(id);
-    if (!c.appSecretEnc) throw new NotFoundException();
-    const raw = req.rawBody;
-    if (!raw || !signature) throw new ForbiddenException("İmza eksik");
-    const expected = "sha256=" + createHmac("sha256", openSecret(c.appSecretEnc)).update(raw).digest("hex");
-    if (!safeEqual(signature, expected)) throw new ForbiddenException("Geçersiz imza");
-
-    await this.prisma.withTenant({ tenantId: c.tenantId, userId: "" }, (tx) => tx.channelConnection.update({ where: { id: c.id }, data: { lastWebhookAt: new Date() } }));
-    const parsed = c.channel === "WHATSAPP" ? parseWhatsApp(req.body as WaBody, c.externalId) : parseInstagram(req.body as IgBody, c.externalId);
-    let stored = 0;
-    for (const m of parsed.messages) {
-      const r = await this.inbox.ingest(c, m);
-      if (!r) continue;
-      stored++;
-      if (m.isText && !r.optedOut) await this.sink.inbound(c as ChannelConnection, r.conversation.id, r.message.id);
-    }
-    let updated = 0;
-    for (const s of parsed.statuses) updated += await this.inbox.applyStatus(c.tenantId, s.id, s.status, s.error);
-    if (stored || updated) this.logger.log(`Webhook ${c.channel}: ${stored} yeni mesaj, ${updated} durum`);
-    return { received: true, stored, updated };
+    // ProGüzellik uygulamasıyla bağlanan numaralar yalnızca ortak adresten olay alır.
+    if (c.managed || !c.appSecretEnc) throw new NotFoundException();
+    this.checkSignature(req, openSecret(c.appSecretEnc), signature);
+    return { received: true, ...(await this.process(c, req.body)) };
   }
 }

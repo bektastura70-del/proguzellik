@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Building2, CalendarClock, CreditCard, Inbox, LogOut, Mail, Menu, Package, Receipt, Settings, ShieldCheck, Store, Users, type LucideIcon } from "lucide-react";
+import { Bot, Building2, CalendarClock, CreditCard, Inbox, LogOut, Mail, MapPin, Menu, Package, Receipt, Settings, ShieldCheck, Store, Users, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { InviteBadge, NewTenantDialog, TenantDetailDialog } from "@/components/platform/tenant-admin";
 import { EmailCenter } from "@/components/platform/email-admin";
 import { CompanySettingsCard, FinanceOverview } from "@/components/platform/finance-admin";
 import { PlansCard, SubscriptionsCard } from "@/components/platform/plan-admin";
 import { UsersCard } from "@/components/platform/user-admin";
+import { DirectoryCard } from "@/components/platform/directory-admin";
+import { AiAdminCard } from "@/components/platform/ai-admin";
 import { NotificationsButton, TrialApplicationsCard, usePendingApplications } from "@/components/platform/trial-applications";
 import { Alert, Badge, Button, Card, CardHeader, Dialog, Field, Input, Select, Spinner, Stat, Table, Td, statusTone, useToast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
@@ -17,16 +19,18 @@ import { dateTr, STATUS_TR, tl } from "@/lib/format";
 type Stats = { tenants: { total: number; byStatus: Record<string, number> }; byPlan: Record<string, number>; signupsLast30Days: number; appointmentsLast30Days: number; mrr: string; activeSubscriptions: number; manualSubscriptions: { total: number; complimentary: number } };
 const TENANT_PAGE_SIZE = 100;
 
-type Section = "tenants" | "applications" | "plans" | "subscriptions" | "users" | "finance" | "emails" | "company" | "jobs";
+type Section = "tenants" | "applications" | "directory" | "plans" | "subscriptions" | "users" | "finance" | "emails" | "company" | "jobs" | "ai";
 const GROUPS = ["Müşteriler", "Gelir", "Sistem"] as const;
 /** Yan menü bölümleri. slug: adres çubuğundaki ?sekme= değeri (İşletmeler varsayılan bölümdür). */
 const SECTIONS: { key: Section; slug: string; label: string; icon: LucideIcon; group: (typeof GROUPS)[number] }[] = [
   { key: "tenants", slug: "isletmeler", label: "İşletmeler", icon: Building2, group: "Müşteriler" },
   { key: "applications", slug: "basvurular", label: "Başvurular", icon: Inbox, group: "Müşteriler" },
   { key: "users", slug: "kullanicilar", label: "Kullanıcılar", icon: Users, group: "Müşteriler" },
+  { key: "directory", slug: "salon-rehberi", label: "Salon rehberi", icon: MapPin, group: "Müşteriler" },
   { key: "plans", slug: "paketler", label: "Paketler", icon: Package, group: "Gelir" },
   { key: "subscriptions", slug: "abonelikler", label: "Abonelikler", icon: CreditCard, group: "Gelir" },
   { key: "finance", slug: "finans", label: "Finans", icon: Receipt, group: "Gelir" },
+  { key: "ai", slug: "yapay-zeka", label: "Yapay zekâ", icon: Bot, group: "Gelir" },
   { key: "emails", slug: "e-postalar", label: "E-postalar", icon: Mail, group: "Sistem" },
   { key: "jobs", slug: "gorevler", label: "Günlük görev", icon: CalendarClock, group: "Sistem" },
   { key: "company", slug: "sirket", label: "Şirket ayarları", icon: Settings, group: "Sistem" },
@@ -84,7 +88,7 @@ export default function PlatformPage() {
         id="platform-menu"
         className={`${menuOpen ? "fixed inset-y-0 left-0 z-40 flex w-64 shadow-xl" : "hidden"} flex-col border-r border-sand-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-auto lg:shadow-none`}
       >
-        <div className="flex items-center gap-2 border-b border-sand-100 px-4 py-4">
+        <div className="flex items-center gap-2 border-b border-sand-100 px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
           <Logo />
         </div>
         <div className="px-4 pt-3"><Badge tone="brand">SaaS yönetimi</Badge></div>
@@ -118,7 +122,7 @@ export default function PlatformPage() {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-sand-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-8">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-sand-200 bg-white/90 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] backdrop-blur sm:px-8">
           <button type="button" className="inline-flex size-9 items-center justify-center rounded-lg border border-sand-200 lg:hidden" aria-label="Menüyü aç" aria-controls="platform-menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu className="size-5" aria-hidden />
           </button>
@@ -137,10 +141,12 @@ export default function PlatformPage() {
       ))}
       {tab === "applications" && <TrialApplicationsCard onOpenTenant={setDetail} onChanged={() => { pendingApps.reload(); tenants.reload(); stats.reload(); allTenants.reload(); }} />}
       {tab === "users" && <UsersCard tenants={allTenants.data ?? []} />}
+      {tab === "directory" && <DirectoryCard />}
       {tab === "subscriptions" && <SubscriptionsCard onOpenTenant={setDetail} />}
       {tab === "finance" && <div className="mt-6"><FinanceOverview tenants={allTenants.data ?? []} /></div>}
       {tab === "emails" && <EmailCenter tenants={allTenants.data ?? []} />}
       {tab === "company" && <CompanySettingsCard />}
+      {tab === "ai" && <AiAdminCard />}
       {tab === "tenants" && (<>
       <Card className="mt-6">
         <CardHeader

@@ -2,7 +2,7 @@
 
 Kendi kendine kayıt kapalıyken (`REGISTRATION_ENABLED` canlıda kapalı), proguzellik.com/ucretsiz-deneme
 sayfası bir **başvuru formu** gösterebilir. Gelen başvuru, bilgileri doldurulmuş olarak SaaS sahibi
-panelinde onay bekler. SaaS sahibi **Onayla**'ya basınca işletme 14 günlük denemede açılır ve sahibine
+panelinde onay bekler. SaaS sahibi **Onayla**'ya basınca işletme 7 günlük denemede açılır ve sahibine
 hesap oluşturma daveti gider.
 
 ## Akış
@@ -14,7 +14,7 @@ hesap oluşturma daveti gider.
 3. E-posta doğrulanınca başvuru **Onay bekliyor** durumuna geçer. SaaS sahibine "Yeni deneme başvurusu"
    e-postası gider (Şirket ayarlarındaki e-posta adresine, o yoksa `SUPPORT_EMAIL` adresine).
 4. SaaS paneli → **Başvurular** sekmesi (sekmedeki rozet bekleyen başvuru sayısını gösterir) → **İncele**:
-   - İşletme adı, sahip, e-posta, telefon, paket ve deneme süresi (14 gün) başvurudan doldurulmuş gelir; gerekirse düzeltilir.
+   - İşletme adı, sahip, e-posta, telefon, paket ve deneme süresi (7 gün) başvurudan doldurulmuş gelir; gerekirse düzeltilir.
    - **Onayla ve davet gönder**: işletme TRIAL durumunda açılır, sahibine tek kullanımlık davet gider (mevcut davet akışı:
      sahip parolasını kendisi belirler ve KVKK onayını davet sayfasında verir).
    - **Reddet**: gerekçe zorunludur ve yalnızca kayıtlarda tutulur. Başvurana otomatik e-posta **gitmez**
@@ -95,3 +95,19 @@ Owner paneli bayraktan bağımsızdır: mevcut başvurular bayrak kapatılsa da 
 - Ret e-postası yok: istenirse metni onaylanınca şablon eklenir.
 - Onaylanan başvurular (telefon, not, IP) işletmeye bağlı olarak süresiz saklanıyor; bunlar için bir saklama süresi
   kararı verilmeli.
+
+## Kaynak takibi (reklam ölçümü)
+
+- `/ucretsiz-deneme` açılınca tarayıcı, adresteki `utm_source`, `utm_medium`, `utm_campaign`, `utm_content` değerlerini, `fbclid`
+  parametresinin yalnızca **varlığını** (değeri saklanmaz), `document.referrer`'ın yalnızca **alan adını** (proguzellik.com hariç) ve
+  ilk açılan yolu `sessionStorage` (`pg_basvuru_kaynak`) içine yazar. Çerez kullanılmaz; sekme kapanınca silinir. Yeni bir
+  kampanya işareti gelmedikçe oturumdaki ilk kayıt korunur.
+- Form gönderiminde `source` nesnesi olarak API'ye gider. API (`src/platform/trial-source.ts`) değerleri temizler: en fazla 100
+  karakter, denetim karakterleri atılır, `@` içeren değerler saklanmaz, alan adı/yol biçimi geçersizse boş kalır. Geçersiz kaynak
+  başvuruyu **reddettirmez**.
+- `TrialApplication` kolonları: `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `fbclidPresent`, `referrerHost`, `landingPath`
+  (migration `20261202120000_trial_application_source`, yalnızca boş bırakılabilir kolon ekler). `trial_application.submitted`
+  denetim kaydına da utm kaynağı/ortamı/kampanyası, fbclid varlığı ve yönlendiren alan adı yazılır; reddedilen başvurular silinse de
+  sayım denetim kaydından yapılabilir.
+- SaaS paneli → Başvurular: tarih altında kaynak rozeti (Meta kaynakları vurgulu); ayrıntıda kampanya, içerik, yönlendiren ve ilk sayfa.
+- Reklam bağlantısı örneği: `https://proguzellik.com/ucretsiz-deneme?utm_source=meta&utm_medium=paid_social&utm_campaign=<kampanya>&utm_content=<reklam>`

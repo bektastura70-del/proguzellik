@@ -40,7 +40,7 @@ function SecurityInner() {
   const home = m.isPlatformAdmin ? "/platform" : "/panel";
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="mx-auto max-w-3xl px-4 pb-8 pt-[calc(2rem+env(safe-area-inset-top))]">
       <header className="mb-8 flex items-center justify-between">
         <Logo />
         <Link href={home} className="text-sm text-brand-700">← Panele dön</Link>

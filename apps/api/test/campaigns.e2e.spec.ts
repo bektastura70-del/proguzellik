@@ -86,6 +86,12 @@ describe("Kampanyalar ve ticari ileti gönderimi", () => {
     expect((await su.notification.findUniqueOrThrow({ where: { id: n.id } })).error).toBe("Ticari ileti izni yok");
   });
 
+  it("panel toplu duyurunun açık olup olmadığını öğrenir; liste biçimi değişmez", async () => {
+    expect((await r.get("/campaigns/settings").expect(200)).body).toEqual({ broadcastEnabled: marketingEnabled() });
+    expect((await a.get("/campaigns/settings").expect(200)).body).toEqual({ broadcastEnabled: marketingEnabled() });
+    expect(Array.isArray((await a.get("/campaigns").expect(200)).body)).toBe(true);
+  });
+
   it("canlıda İYS entegrasyonu olmadan toplu gönderim kapalıdır", () => {
     expect(marketingEnabled({ NODE_ENV: "production" })).toBe(false);
     expect(marketingEnabled({ NODE_ENV: "production", MARKETING_MESSAGES: "1" })).toBe(true);

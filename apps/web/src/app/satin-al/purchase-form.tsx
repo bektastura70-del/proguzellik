@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
-import { tl } from "@/lib/format";
+import { tl, withVat } from "@/lib/format";
 import type { SitePlan } from "@/lib/site";
 
-const gross = (net: string, vat: string) => (Number(net) * (1 + Number(vat) / 100)).toFixed(2);
 
 /** Siteden satın alma formu. Parola burada belirlenir; hesap yalnız ödeme alınınca açılır. */
 export function PurchaseForm({ plans }: { plans: SitePlan[] }) {
@@ -94,7 +93,7 @@ export function PurchaseForm({ plans }: { plans: SitePlan[] }) {
         </Field>
       </div>
       <p className="rounded-lg bg-sand-50 p-3 text-sm" data-testid="purchase-price">
-        <b>{tl(net)}</b> + %{Number(plan.vatRate).toLocaleString("tr-TR")} KDV = <b>{tl(gross(net, plan.vatRate!))}</b> / {per}. Abonelik her {per} otomatik yenilenir, istediğiniz zaman iptal edebilirsiniz.
+        <b>{tl(withVat(net, plan.vatRate))}</b> / {per}, %{Number(plan.vatRate).toLocaleString("tr-TR")} KDV dahil. Abonelik her {per} otomatik yenilenir, istediğiniz zaman iptal edebilirsiniz.
       </p>
       <Field label="İşletme adı"><Input name="businessName" required minLength={2} maxLength={120} placeholder="Örn. Işıltı Güzellik Stüdyosu" /></Field>
       <div className="grid gap-4 sm:grid-cols-2">

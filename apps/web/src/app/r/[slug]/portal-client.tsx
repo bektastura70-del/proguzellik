@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarDays, CalendarPlus, CheckCircle2, Clock, LogOut, MapPin, Package, Phone, User } from "lucide-react";
+import { DirectionsLink } from "@/components/directions-link";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
@@ -10,6 +11,10 @@ import { AppInfo, MyAppointment, MyPackage, papi, PortalError, Salon, Slot } fro
 import { disablePush } from "@/lib/web-push-client";
 import { AfterBookingInstall, InstallBanner } from "./install";
 import { AccountExtras } from "./portal-extras";
+import { NativeDirectoryLink, NativeHomeLink, NativeReminderSync } from "./native";
+import { syncNativeReminders } from "@/lib/native-app";
+import { forgetContact, loadContact, SavedContact, saveContact } from "./customer-memory";
+import { contactFromForm, RememberContact } from "./remember-contact";
 
 type Tab = "book" | "mine" | "packages" | "account";
 type Me = { email: string; notifyAppointments: boolean; notifyReminders: boolean };
@@ -77,15 +82,18 @@ export function PortalClient({ slug, app }: { slug: string; app: AppInfo }) {
             <h1 className="truncate font-display text-2xl font-semibold">{app.name}</h1>
             {app.description && <p className="line-clamp-2 text-sm text-white/80">{app.description}</p>}
           </div>
+          <div className="ml-auto flex shrink-0 flex-col items-end"><NativeHomeLink light salon={{ slug, name: app.name, logoUrl: app.logoUrl ?? app.iconUrl }} /><NativeDirectoryLink light /></div>
         </div>
         {salon && (
           <div className="mx-auto mt-3 flex max-w-2xl flex-wrap gap-x-4 gap-y-1 text-sm text-white/85">
-            {salon.salon.address && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="size-4 shrink-0" /><span className="truncate">{salon.salon.address}</span></span>}
+            {salon.salon.address && <span className="inline-flex min-w-0 items-start gap-1"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="break-words">{salon.salon.address}</span></span>}
             {salon.salon.phone && <a href={`tel:${salon.salon.phone}`} className="inline-flex items-center gap-1 underline-offset-2 hover:underline"><Phone className="size-4" />{salon.salon.phone}</a>}
+            <DirectionsLink url={salon.salon.directionsUrl} className="inline-flex items-center gap-1 font-medium text-white underline underline-offset-2" />
           </div>
         )}
       </header>
 
+      <NativeReminderSync slug={slug} name={app.name} loggedIn={me === undefined ? undefined : me !== null} />
       <main className="mx-auto -mt-4 max-w-2xl space-y-4 px-4">
         {err && <Alert>{err}</Alert>}
         {!salon && !err && <div className="grid place-items-center py-16"><Spinner /></div>}
@@ -239,6 +247,8 @@ function BookTab({ slug, salon, me, app, onLoggedIn, onDone, onOpenAccount }: { 
   const [done, setDone] = useState<{ service: string; staff: string; startsAt: string; price: string } | null>(null);
   // Aynı onay için tekrar denemede aynı anahtar gönderilir (mükerrer randevu oluşmaz).
   const [idemKey, setIdemKey] = useState(newKey);
+  const [contact, setContact] = useState<SavedContact | null>(null);
+  useEffect(() => setContact(loadContact()), []);
   const service = salon.services.find((s) => s.id === serviceId);
   const staffForService = salon.staff.filter((s) => s.serviceIds.includes(serviceId ?? ""));
 
@@ -260,6 +270,10 @@ function BookTab({ slug, salon, me, app, onLoggedIn, onDone, onOpenAccount }: { 
           notes: f.get("notes") || undefined, kvkkConsent: f.get("kvkk") === "on", marketingConsent: f.get("marketing") === "on",
         },
       });
+      // Portal formunda e-posta alanı yok: cihazda kayıtlı e-posta korunur (giriş e-postası yazılmaz).
+      const m = contactFromForm(f);
+      if (m.remember) saveContact({ ...m.contact, email: loadContact()?.email });
+      else forgetContact();
       setDone(r);
     } catch (x) {
       if (x instanceof PortalError && x.status === 401) onLoggedIn();
@@ -328,10 +342,10 @@ function BookTab({ slug, salon, me, app, onLoggedIn, onDone, onOpenAccount }: { 
           {err && <div className="mt-3"><Alert>{err}</Alert></div>}
           <form onSubmit={book} className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Adınız"><Input name="firstName" required autoComplete="given-name" /></Field>
-              <Field label="Soyadınız"><Input name="lastName" required autoComplete="family-name" /></Field>
+              <Field label="Adınız"><Input name="firstName" required autoComplete="given-name" defaultValue={contact?.firstName} /></Field>
+              <Field label="Soyadınız"><Input name="lastName" required autoComplete="family-name" defaultValue={contact?.lastName} /></Field>
             </div>
-            <Field label="Cep telefonu"><Input name="phone" type="tel" required autoComplete="tel" inputMode="tel" placeholder="05xx xxx xx xx" /></Field>
+            <Field label="Cep telefonu"><Input name="phone" type="tel" required autoComplete="tel" inputMode="tel" placeholder="05xx xxx xx xx" defaultValue={contact?.phone} /></Field>
             <Field label="Not (isteğe bağlı)"><Textarea name="notes" maxLength={500} /></Field>
             <label className="flex items-start gap-3 text-sm text-neutral-600">
               <input type="checkbox" name="kvkk" required className="mt-1 size-4" />
@@ -341,6 +355,7 @@ function BookTab({ slug, salon, me, app, onLoggedIn, onDone, onOpenAccount }: { 
               <input type="checkbox" name="marketing" className="mt-1 size-4" />
               <span>Salondan kampanya ve bilgilendirme mesajları almak istiyorum (isteğe bağlı).</span>
             </label>
+            <RememberContact contact={contact} onForget={() => setContact(null)} fields={["firstName", "lastName", "phone"]} />
             <Button size="lg" className="w-full bg-[var(--salon)] hover:opacity-90" disabled={busy}>{busy ? "Kaydediliyor…" : "Randevuyu onayla"}</Button>
           </form>
         </Card>
@@ -358,13 +373,15 @@ function MineTab({ slug, me, onLoggedIn, app }: { slug: string; me: Me | null | 
 
   const load = useCallback(async () => {
     try {
-      setData(await papi(slug, "portal/appointments"));
+      const d = await papi<{ upcoming: MyAppointment[]; past: MyAppointment[] }>(slug, "portal/appointments");
+      setData(d);
       setErr(null);
+      void syncNativeReminders(slug, app.name, d.upcoming);
     } catch (x) {
       if (x instanceof PortalError && x.status === 401) onLoggedIn();
       else setErr((x as Error).message);
     }
-  }, [slug, onLoggedIn]);
+  }, [slug, onLoggedIn, app.name]);
 
   useEffect(() => {
     if (me) void load();
@@ -524,13 +541,14 @@ function AccountTab({ slug, me, app, onLoggedIn, onLogout }: { slug: string; me:
             // Paylaşılan cihazda sonraki kişiye bu müşterinin bildirimleri gitmesin.
             await disablePush(`/r/${slug}/`, (endpoint) => papi(slug, "portal/push/subscriptions", { method: "DELETE", body: { endpoint } })).catch(() => undefined);
             await papi(slug, "portal/logout", { method: "POST" }).catch(() => null);
+            await syncNativeReminders(slug, app.name, null);
             onLogout();
           }}>
             <LogOut className="size-4" /> Çıkış yap
           </Button>
         </Card>
       )}
-      <AccountExtras slug={slug} app={app} me={me} />
+      <AccountExtras slug={slug} app={app} me={me} onDeleted={onLogout} />
     </>
   );
 }

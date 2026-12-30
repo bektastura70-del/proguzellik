@@ -27,7 +27,7 @@ const settingsSchema = z.object({
 });
 
 const PUBLIC_FIELDS = {
-  id: true, name: true, slug: true, phone: true, email: true, address: true, timezone: true,
+  id: true, name: true, slug: true, phone: true, email: true, address: true, neighborhood: true, timezone: true,
   onlineBookingEnabled: true, requireMfa: true, packageReminderDays: true, renewalRemindersEnabled: true, lowStockEmailEnabled: true, status: true, planCode: true, trialEndsAt: true,
 } as const;
 
