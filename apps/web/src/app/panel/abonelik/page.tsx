@@ -1,10 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AiQuotaCard } from "@/components/panel/ai-quota-card";
-import { StoreSubscription } from "@/components/panel/store-subscription";
-import { isNativeApp } from "@/lib/native-app";
 import { useSession } from "@/components/panel/session";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Dialog, Field, Input, PageHeader, Select, Spinner, Table, Td, statusTone, useToast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
@@ -143,11 +141,6 @@ function SubscriptionInner() {
 }
 
 export default function SubscriptionPage() {
-  // Mağaza uygulamasında web ödeme ekranı hiç çizilmez.
-  const [native, setNative] = useState<boolean | null>(null);
-  useEffect(() => setNative(isNativeApp()), []);
-  if (native === null) return <Spinner />;
-  if (native) return <StoreSubscription />;
   return (
     <Suspense fallback={<Spinner />}>
       <SubscriptionInner />

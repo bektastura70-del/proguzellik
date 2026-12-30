@@ -123,14 +123,13 @@ test.describe("Deneme başvurusu: mağaza uygulaması", () => {
 });
 
 test.describe("Abonelik: mağaza uygulaması", () => {
-  test("1.2.0'da abonelik sayfası açılır; web ödeme adımı uygulamada kapalı kalır", async ({ browser }) => {
+  test("1.2.0'da da abonelik ve ödeme sayfaları uygulamada açılmaz", async ({ browser }) => {
     const ctx = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone) Mobile ProGuzellikApp/1.2.0", storageState: authFile("owner") });
     const page = await ctx.newPage();
-    await page.goto("/panel/abonelik");
-    await expect(page).toHaveURL(/\/panel\/abonelik$/);
-    await expect(page.getByText("Abonelik işlemleri şu anda uygulamada yapılamıyor.")).toBeVisible();
-    await page.goto("/panel/abonelik/odeme?paket=PROFESSIONAL");
-    await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    for (const p of ["/panel/abonelik", "/panel/abonelik/odeme?paket=PROFESSIONAL"]) {
+      await page.goto(p);
+      await expect(page).toHaveURL(/\/uygulamada-yok$/);
+    }
     await ctx.close();
   });
 });

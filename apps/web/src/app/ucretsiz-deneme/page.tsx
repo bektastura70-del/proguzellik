@@ -45,7 +45,7 @@ export default async function TrialPage() {
   const native = NATIVE_UA.test((await headers()).get("user-agent") ?? "");
   const { company } = open && plans.length > 0 ? { company: null } : await getSiteInfo();
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10">
+    <main className="grid min-h-screen place-items-center px-4 pb-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
       <div className="w-full max-w-lg">
         {native ? <Logo /> : <Link href="/" aria-label="ProGüzellik ana sayfa"><Logo /></Link>}
         {open && plans.length > 0 ? (

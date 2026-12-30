@@ -11,7 +11,7 @@ export default function NotInAppPage() {
       <div className="w-full max-w-sm text-center">
         <Logo />
         <h1 className="mt-8 font-display text-2xl font-semibold">Bu bölüm uygulamada yok</h1>
-        <p className="mt-2 text-sm text-neutral-600">Bu sayfa Pro Güzellik uygulamasında açılmaz. Panelinizi, randevularınızı ve müşterilerinizi uygulamadan kullanmaya devam edebilirsiniz.</p>
+        <p className="mt-2 text-sm text-neutral-600">Abonelik, paket ve ödeme işlemleri Pro Güzellik uygulamasında yapılmaz. Panelinizi, randevularınızı ve müşterilerinizi uygulamadan kullanmaya devam edebilirsiniz.</p>
         <Link href="/panel" className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-brand-700 px-5 font-semibold text-white">Panele dön</Link>
       </div>
     </div>

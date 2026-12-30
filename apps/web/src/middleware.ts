@@ -12,8 +12,8 @@ const NATIVE_BLOCKED = [/^\/$/, /^\/satin-al(\/|$)/, /^\/fiyatlar$/, /^\/ucretsi
 export function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const ua = req.headers.get("user-agent") ?? "";
-  // Yalnız bu iki sayfa: web ödeme adımları (/panel/abonelik/odeme vb.) uygulamada kapalı kalır.
-  const allowed = (path === "/ucretsiz-deneme" || path === "/panel/abonelik") && supportsInAppSignup(ua);
+  // Yalnız deneme başvurusu açılır; paket, abonelik ve ödeme sayfaları uygulamada kapalı kalır (satın alma web sitesinden).
+  const allowed = path === "/ucretsiz-deneme" && supportsInAppSignup(ua);
   if (!allowed && NATIVE_UA.test(ua) && NATIVE_BLOCKED.some((re) => re.test(path))) {
     if (path.startsWith("/api/")) return NextResponse.json({ message: "Bu işlem uygulamada yapılamaz" }, { status: 403 });
     return NextResponse.redirect(new URL(path === "/" ? "/giris" : "/uygulamada-yok", req.url));

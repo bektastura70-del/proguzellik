@@ -1,10 +1,16 @@
-# Uygulama içi deneme başvurusu ve mağaza aboneliği (sürüm 1.2.0)
+# Mağaza uygulaması 1.2.0 ve abonelik
 
-Durum: kod `feat/uygulama-ici-deneme-abonelik` dalında; canlıya alınmadı, mağazalara gönderilmedi.
-Gerçek mağaza satın alması (App Store / Google Play test hesabıyla) henüz denenmedi.
+## Karar (30.12.2026): 1.2.0'da uygulama içi satın alma YOK
+- Uygulama: deneme başvurusu ve giriş. Paket, fiyat, abonelik ve ödeme sayfaları kapalı; web'e yönlendirme de yok.
+- Satın alma web sitesinden, iyzico ile.
+- Yayın sırası: önce web güncellemesi (abonelik sayfasını uygulamada kapatan), sonra 1.2.0 mağazalara, en son reklam.
+- Sunucudaki mağaza doğrulama kodu duruyor ama kapalı (`STORE_BILLING_ENABLED=0`). Uygulama ekranı ve satın alma eklentisi
+  çıkarıldı; gerekirse `72db4ba` commit'inden alınır.
+- Sonraki aşama (isteğe bağlı, yalnız Android): Google Play "billing choice" ile Play ödemesi + iyzico seçeneği.
 
-## Ne yapıyor
-- 1.2.0+ uygulamada "7 gün ücretsiz deneme başvurusu" ve panelde "Abonelik" ekranı açılır. 1.1.0 aynı kalır.
+Aşağısı yalnız mağaza ödemesi ileride açılırsa geçerlidir.
+
+## Mağaza ödemesi (kapalı)
 - Ödeme yalnız App Store / Google Play ile; uygulamada iyzico ve web ödeme sayfaları kapalıdır.
 - Sunucu her satın almayı mağazanın API'sinden doğrular; istemcinin ve bildirimlerin gövdesine güvenmez.
 - `STORE_BILLING_ENABLED=0` (varsayılan) iken satın alma kapalıdır.

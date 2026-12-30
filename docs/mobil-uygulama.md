@@ -1,5 +1,8 @@
 # Pro Güzellik mobil uygulaması (iOS + Android)
 
+App Store hazırlığı (23.12.2026): ilk iOS gönderimi 1.1.0, reklamsız. Mağaza girişleri ve göndermeden önce kalanlar
+`mobile/store/ios/app-store-metni.md`, imzalı paket betiği `mobile/scripts/build-ios.sh`. App Store için o dosya bölüm 4-5'in yerine geçer.
+
 Durum (13.11.2026):
 - Kod yerelde `feat/mobil-uygulama` dalında; GitHub'a gönderilmedi.
 - Sunucu tarafı canlıda (7e991c0): hesap silme, uygulama algılama, demo salon, inceleme girişi.
